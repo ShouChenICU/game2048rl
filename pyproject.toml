@@ -1,0 +1,30 @@
+[project]
+name = "game2048rl"
+version = "0.1.0"
+description = "PPO agent for 2048 (PyTorch, uv)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.4.6",
+    "tensorboard>=2.22.0",
+    "torch>=2.15.0",
+]
+
+[project.scripts]
+train = "game2048_rl.train:main"
+evaluate = "game2048_rl.evaluate:main"
+play = "game2048_rl.play:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/game2048_rl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
