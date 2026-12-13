@@ -54,6 +54,7 @@ class RolloutBuffer:
     ) -> None:
         self.num_envs = num_envs
         self.rollout_steps = rollout_steps
+        self.n_actions = n_actions
         T, N = rollout_steps, num_envs
         f32 = dict(dtype=torch.float32, device=device)
         self.obs = torch.zeros((T, N, *obs_shape), **f32)
@@ -62,6 +63,7 @@ class RolloutBuffer:
         self.values = torch.zeros((T, N), **f32)
         self.rewards = torch.zeros((T, N), **f32)
         self.terminals = torch.zeros((T, N), dtype=torch.bool, device=device)
+        self.masks = torch.ones((T, N, n_actions), dtype=torch.bool, device=device)
         self.advantages = torch.zeros((T, N), **f32)
         self.returns = torch.zeros((T, N), **f32)
 
@@ -74,18 +76,26 @@ class RolloutBuffer:
         values: Tensor,
         rewards: Tensor,
         terminals: Tensor,
+        mask: Tensor | None = None,
     ) -> None:
-        """Fill step ``t``; every tensor has leading dim ``num_envs``."""
+        """Fill step ``t``; every tensor has leading dim ``num_envs``.
+
+        ``mask`` is the ``(num_envs, n_actions)`` action mask used at
+        collection time (None → all actions available).
+        """
         N = self.num_envs
         assert obs.shape[0] == N and actions.shape == (N,)
         assert logprobs.shape == (N,) and values.shape == (N,)
         assert rewards.shape == (N,) and terminals.shape == (N,)
+        if mask is not None:
+            assert mask.shape == (N, self.n_actions)
         self.obs[t] = obs
         self.actions[t] = actions
         self.logprobs[t] = logprobs
         self.values[t] = values
         self.rewards[t] = rewards
         self.terminals[t] = terminals.bool()
+        self.masks[t] = True if mask is None else mask.bool()
 
     def finish(
         self,
@@ -115,7 +125,7 @@ class RolloutBuffer:
         """Yield reshuffled minibatches derived from flat (T*N) indices.
 
         Each yield is ``(obs, actions, logprobs, values, advantages,
-        returns)`` with shape ``(M, ...)``; there are ``ceil(T*N/size)``
+        returns, masks)`` with shape ``(M, ...)``; there are ``ceil(T*N/size)``
         chunks and the last one may be smaller.
         """
         total = self.rollout_steps * self.num_envs
@@ -131,6 +141,7 @@ class RolloutBuffer:
                 self.values.reshape(-1)[idx],
                 self.advantages.reshape(-1)[idx],
                 self.returns.reshape(-1)[idx],
+                self.masks.reshape(-1, self.n_actions)[idx],
             )
 
 
@@ -145,7 +156,12 @@ def ppo_loss(
     cfg: PPOConfig,
 ) -> tuple[Tensor, dict[str, float]]:
     """Clipped surrogate PPO loss (pure function; ``old_values`` kept for API
-    symmetry with the rollout)."""
+    symmetry with the rollout).
+
+    Invariant: ``old_logprobs`` must come from the SAME masked forward (same
+    action mask) as the update-time re-evaluation; with differing masks the
+    normalizer over the action set differs and ratio ≠ 1 at update start.
+    """
     logp = F.log_softmax(logits, dim=-1)
     new_lp = logp.gather(1, actions.unsqueeze(1)).squeeze(1)
     ratio = torch.exp(new_lp - old_logprobs)
@@ -183,10 +199,10 @@ def apply_update(
     updates = 0
     for epoch in range(cfg.ppo_epochs):
         rng = np.random.default_rng(cfg.seed + epoch)
-        for obs, actions, logprobs, values, advantages, returns in buffer.minibatches(
+        for obs, actions, logprobs, values, advantages, returns, masks in buffer.minibatches(
             cfg.minibatch_size, rng
         ):
-            logits, v = policy(obs, None)
+            logits, v = policy(obs, masks)
             v = v.squeeze(-1)
             loss, stats = ppo_loss(
                 logits, v, actions, logprobs, values, advantages, returns, cfg

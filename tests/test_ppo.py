@@ -130,6 +130,9 @@ def test_buffer_minibatches_cover_all_indices():
         obs = chunk[0]
         sizes.append(obs.shape[0])
         seen.update(obs[:, 0, 0, 0].long().tolist())
+        masks = chunk[6]
+        assert masks.shape == (obs.shape[0], buf.n_actions)
+        assert bool(masks.all())  # stored without a mask -> all-True
     assert sum(sizes) == T * N
     assert max(sizes) <= 3
     assert seen == set(range(T * N))
@@ -231,6 +234,46 @@ def test_apply_update_moves_parameters():
     assert {"pi_loss", "v_loss", "entropy", "clipfrac", "approx_kl"} <= set(stats)
     assert stats["updates"] == 2  # 8 samples / minibatch size 4
     assert all(np.isfinite(list(stats.values())))
+
+
+def test_apply_update_uses_stored_action_mask():
+    # logprobs collected under a masked forward; the update must re-evaluate
+    # with the same mask, else ratio != 1 at update start (approx_kl != 0).
+    T, N, A = 2, 2, 4
+    torch.manual_seed(0)
+    policy = _TinyPolicy(in_channels=2, n_actions=A, width=4, board_size=2)
+    cfg = PPOConfig(minibatch_size=T * N, ppo_epochs=1, seed=0)
+    optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.lr)
+    buf = RolloutBuffer(N, T, obs_shape=(2, 2, 2), n_actions=A, device=DEVICE)
+    rng = np.random.default_rng(1)
+    gen = torch.Generator(device=DEVICE).manual_seed(5)
+    # Same obs at every step: the per-env value V is then time-constant, the
+    # value head is mask-independent, and re-evaluation reproduces it exactly.
+    obs = torch.tensor(rng.normal(size=(N, 2, 2, 2)), dtype=torch.float32)
+    values = None
+    for t in range(T):
+        mask = torch.tensor(rng.random((N, A)) < 0.5)
+        mask[:, 0] = True  # keep >=1 action valid per row, rest random
+        actions, logprobs, values = select_action(policy, obs, mask, gen)
+        buf.store(
+            t,
+            obs=obs,
+            actions=actions,
+            logprobs=logprobs,
+            values=values,
+            rewards=torch.zeros(N),
+            terminals=torch.zeros(N, dtype=torch.bool),
+            mask=mask,
+        )
+    # rewards=0, time-constant values, next_values=V, gamma=lam=1 -> all deltas 0
+    buf.finish(values.clone(), gamma=1.0, gae_lambda=1.0)
+    assert torch.allclose(buf.advantages, torch.zeros(T, N), atol=1e-6)
+    assert torch.allclose(buf.returns, values.expand(T, N), atol=1e-6)
+    stats = apply_update(policy, optimizer, buf, cfg, DEVICE)
+    assert stats["approx_kl"] < 1e-4
+    assert stats["clipfrac"] == 0.0
+    assert stats["v_loss"] < 1e-6
+    assert abs(stats["pi_loss"]) < 1e-6
 
 
 # ---------------------------------------------------------------- select_action
