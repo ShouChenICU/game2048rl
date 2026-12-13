@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 仍是 stub;train/evaluate 完整集成与 `env.action_mask()` 并行落地中——契约以本文件为准,不随进度改写。
+用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 仍是 stub;train/evaluate 与 `env.action_mask()` 已集成落地(051d436)——契约以本文件为准,不随进度改写。
 
 ## 2. 模块契约
 
@@ -14,7 +14,7 @@
 - `reset(done: np.ndarray | None = None) -> obs (n_envs, 14, B, B) float32`:`done=None` 全部重开;布尔掩码只重开标记位,其余保留盘面与分数。
 - `step(actions: (n_envs,) int 0..3) -> (obs, rewards f32, terminals bool, infos)`,`infos = {"score", "max_tile"}`(int64)。
 - `set_boards(boards)`:测试/调试接缝,改盘面、不动分数与 RNG。
-- `action_mask() -> (n_envs, 4) bool`:每步合法动作掩码(随 train 集成落地)。
+- `action_mask() -> (n_envs, 4) bool`:每步合法动作掩码;经 `_apply_action` trial-apply 计算,与 `step` 共用同一变换,语义不漂移。
 
 ### models.py — `PolicyValueCNN(in_channels=14, n_actions=4, width=32, board_size=4, activation="gelu")`
 
@@ -24,7 +24,7 @@
 ### ppo.py
 
 - `compute_gae(rewards, values, terminals, next_values, gamma, lam) -> (advantages, returns)`,均 `(T, N)`;`next_values` 只作最后一步 bootstrap。
-- `RolloutBuffer(num_envs, rollout_steps, obs_shape, n_actions, device)`;`store(t, obs, actions, logprobs, values, rewards, terminals, mask=None)`;`finish(next_values, gamma=None, gae_lambda=None)`(缺省取 `PPOConfig`);`minibatches(size, rng)` 逐块 yield `(obs, actions, logprobs, values, advantages, returns, masks)`。
+- `RolloutBuffer(num_envs, rollout_steps, obs_shape, n_actions, device)`;`store(t, obs, actions, logprobs, values, rewards, terminals, mask=None)`;`finish(next_values, gamma=None, gae_lambda=None)`(缺省取 `PPOConfig`);`minibatches(size, rng)` 逐块 yield `(obs, actions, logprobs, values, advantages, returns, masks)`;`reset()` 清空布尔存储(terminals→False、masks→全 True),其余槽位由下一轮 `store` 覆写。
 - `ppo_loss(logits, values, actions, old_logprobs, old_values, advantages, returns, cfg) -> (loss, stats)`;`stats` 含 pi_loss/v_loss/entropy/clipfrac/approx_kl。
 - `apply_update(policy, optimizer, buffer, cfg, device) -> dict`:跑 `cfg.ppo_epochs` 轮,内部以 `policy(obs, masks)` 重评。
 - `select_action(policy, obs, action_mask=None, rng=None) -> (actions, logprobs, values)`,`@torch.no_grad`,values 为 `(N,)`。
@@ -32,6 +32,19 @@
 ### config.py — `PPOConfig`(`@dataclass`)
 
 `gamma=0.99, gae_lambda=0.97, clip_coef=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5, lr=2.5e-4, num_envs=64, rollout_steps=512, ppo_epochs=4, minibatch_size=4096, seed=0, eval_episodes=100, checkpoint_dir="checkpoints", log_dir="runs", board_size=4, spawn_p4=0.1, max_tile_value=8192`
+
+### train.py — `run_training(cfg, iterations, device="cpu", width=32, activation="gelu", eval_every=10)`
+
+- `run_training(...) -> None`:跑 `iterations` 轮 PPO;rollout→`buffer.finish(next_values)`→`apply_update`→`buffer.reset()`;TensorBoard 写 `cfg.log_dir`(`train/*`、`episode/*`、`eval/*`);每 `eval_every` 轮及收尾做贪心评估并存档;每轮向 stdout 打印一行摘要。
+- `save_checkpoint(policy, cfg, iteration, checkpoint_dir, width, activation) -> None`:payload 为 `model`(state_dict)/`cfg`(asdict)/`iteration`/`width`/`activation`;写 `iter_<N>.pt` + `latest.pt`,只保留最近 3 个编号档。
+- `main(argv=None) -> int`:`[project.scripts]` 入口,argparse 封装 `run_training`。
+
+### evaluate.py — `greedy_eval(policy, cfg, episodes, device, seed=0) -> dict`
+
+- `greedy_eval`(`@torch.no_grad`):`min(episodes, 64)` 条并行 lane 跑贪心(argmax over masked logits),终局 lane 经局部 reset 续跑补齐;结果键 `mean_score` / `median_score` / `p10` / `p90` / `max_score` / `mean_max_tile` / `win_rate_2048` / `win_rate_1024` / `win_rate_512`(终局 max tile 达阈比例)/ `mean_steps` / `episodes`。
+- `load_checkpoint(path) -> (policy, cfg, iteration)`:网络形状取自 checkpoint 自身(state_dict shapes + 存档 `activation` + `cfg.board_size`),不用 CLI 缺省。
+- `latest_checkpoint(checkpoint_dir) -> str`:最大编号 `iter_<N>.pt`,否则 `latest.pt`;无档 `FileNotFoundError`。
+- `main(argv=None) -> int`:`[project.scripts]` 入口;`--ckpt` 缺省取 `latest_checkpoint(cfg.checkpoint_dir)`。
 
 ## 3. 不变量(破坏即 bug)
 
