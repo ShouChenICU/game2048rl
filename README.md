@@ -19,7 +19,7 @@ uv run play      # 浏览器 UI → http://localhost:8000(观战/对战,方向�
 # 训练:默认 100 次迭代,64 并行环境 × 每轮 512 步;每 10 轮贪心评估并存档
 uv run train --iterations 100 --num-envs 64 --rollout-steps 512 \
     --log-dir runs --checkpoint-dir checkpoints
-# 其余可调项见 --help:--seed / --width / --activation / --eval-every / --device 等
+# 其余可调项见 --help:--seed / --width / --activation / --eval-every / --device 等;--resume <ckpt> 从存档续训(--iterations 为绝对终点)
 
 # 评估:贪心(argmax)策略;--ckpt 缺省取 checkpoints/ 中最新存档
 uv run evaluate --ckpt checkpoints/latest.pt --episodes 100

@@ -13,7 +13,7 @@ from torch.utils.tensorboard import SummaryWriter
 
 from game2048_rl.config import PPOConfig
 from game2048_rl.env import Vectorized2048Env
-from game2048_rl.evaluate import greedy_eval
+from game2048_rl.evaluate import greedy_eval, load_checkpoint
 from game2048_rl.models import PolicyValueCNN
 from game2048_rl.ppo import RolloutBuffer, apply_update, select_action
 
@@ -75,12 +75,19 @@ def run_training(
     width: int = 32,
     activation: str = "gelu",
     eval_every: int = 10,
+    resume: str | None = None,
 ) -> None:
     """Train PPO for ``iterations`` rollout/update cycles.
 
     Checkpoints go to ``cfg.checkpoint_dir``, TensorBoard logs to
     ``cfg.log_dir``; an greedy evaluation runs every ``eval_every``
     iterations and at the end.
+
+    ``resume``: path of a training checkpoint. Training continues at the
+    checkpoint's iteration (``iterations`` stays absolute); the width /
+    activation / board-size knobs must match the checkpoint. Adam state is
+    not persisted, and RNG reseeds from ``cfg.seed``, so the observation
+    stream replays from the seed instead of continuing mid-stream.
     """
     device = torch.device(device)
     torch.manual_seed(cfg.seed)
@@ -91,13 +98,31 @@ def run_training(
     env = Vectorized2048Env(
         cfg.num_envs, seed=cfg.seed, board_size=cfg.board_size, spawn_p4=cfg.spawn_p4
     )
-    policy = PolicyValueCNN(
-        in_channels=env.obs_shape[0],
-        n_actions=env.action_dim,
-        width=width,
-        board_size=cfg.board_size,
-        activation=activation,
-    ).to(device)
+    start = 0
+    if resume is None:
+        policy = PolicyValueCNN(
+            in_channels=env.obs_shape[0],
+            n_actions=env.action_dim,
+            width=width,
+            board_size=cfg.board_size,
+            activation=activation,
+        ).to(device)
+    else:
+        ckpt = torch.load(resume, map_location="cpu", weights_only=True)
+        if (
+            int(ckpt["width"]) != width
+            or ckpt.get("activation", "gelu") != activation
+            or int(ckpt["cfg"]["board_size"]) != cfg.board_size
+        ):
+            raise ValueError(
+                f"resume knobs mismatch: checkpoint has width={ckpt['width']} "
+                f"activation={ckpt.get('activation', 'gelu')} "
+                f"board_size={ckpt['cfg']['board_size']} vs run "
+                f"width={width} activation={activation} "
+                f"board_size={cfg.board_size}"
+            )
+        policy, _cfg_ckpt, start = load_checkpoint(resume)
+        policy = policy.to(device)
     policy.train()
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.lr)
     buffer = RolloutBuffer(
@@ -109,7 +134,7 @@ def run_training(
     lane_steps = np.zeros(cfg.num_envs, dtype=np.int64)
 
     try:
-        for it in range(iterations):
+        for it in range(start, iterations):
             t0 = time.perf_counter()
             ep_scores: list[int] = []
             ep_max_tiles: list[int] = []
@@ -229,6 +254,7 @@ def main(argv=None) -> int:
     )
     p.add_argument("--log-dir", type=str, default=cfg.log_dir)
     p.add_argument("--checkpoint-dir", type=str, default=cfg.checkpoint_dir)
+    p.add_argument("--resume", type=str, default=None)
     args = p.parse_args(argv)
 
     cfg.seed = args.seed
@@ -244,6 +270,7 @@ def main(argv=None) -> int:
         width=args.width,
         activation=args.activation,
         eval_every=args.eval_every,
+        resume=args.resume,
     )
     return 0
 

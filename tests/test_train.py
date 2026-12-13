@@ -3,6 +3,7 @@
 import math
 import os
 
+import pytest
 import torch
 
 from game2048_rl.config import PPOConfig
@@ -84,3 +85,20 @@ def test_checkpoint_retention_keeps_top_three_scores(tmp_path, monkeypatch):
         )
         assert stored["eval_score"] == seen[stored["iteration"]]
         assert stored["eval_score"] >= min(seen.values())
+
+
+def test_resume_continues_from_checkpoint(tmp_path):
+    cfg = _tiny_cfg(tmp_path)
+    run_training(cfg, iterations=2, device="cpu", width=4, eval_every=2)
+    ckpt_dir = str(tmp_path / "ckpts")
+    first = os.path.join(ckpt_dir, "iter_2.pt")
+    assert os.path.exists(first)
+    with pytest.raises(ValueError):
+        run_training(cfg, iterations=5, device="cpu", width=8, resume=first)
+    run_training(cfg, iterations=5, device="cpu", width=4, eval_every=2, resume=first)
+    files = sorted(f for f in os.listdir(ckpt_dir) if f.startswith("iter_"))
+    assert any(int(f[len("iter_") : -3]) > 2 for f in files), files
+    latest = torch.load(
+        os.path.join(ckpt_dir, "latest.pt"), map_location="cpu", weights_only=True
+    )
+    assert latest["iteration"] > 2
