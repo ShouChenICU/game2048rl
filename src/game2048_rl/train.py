@@ -1,9 +1,234 @@
-"""Training entry point."""
+"""PPO training loop: rollouts, updates, TensorBoard logs, checkpoints."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import time
+from dataclasses import asdict
+
+import numpy as np
+import torch
+from torch.utils.tensorboard import SummaryWriter
+
+from game2048_rl.config import PPOConfig
+from game2048_rl.env import Vectorized2048Env
+from game2048_rl.evaluate import greedy_eval
+from game2048_rl.models import PolicyValueCNN
+from game2048_rl.ppo import RolloutBuffer, apply_update, select_action
+
+_WIN_THRESHOLDS = (2048, 1024, 512)
 
 
-def main() -> int:
+def save_checkpoint(
+    policy: torch.nn.Module,
+    cfg: PPOConfig,
+    iteration: int,
+    checkpoint_dir: str,
+    width: int,
+    activation: str,
+) -> None:
+    """Write ``iter_<N>.pt`` + ``latest.pt``; keep the 3 newest numbered ones.
+
+    The payload carries the model state, the full config, the iteration
+    number, and the network knobs (``width`` / ``activation``) needed to
+    rebuild the architecture on load.
+    """
+    os.makedirs(checkpoint_dir, exist_ok=True)
+    payload = {
+        "model": policy.state_dict(),
+        "cfg": asdict(cfg),
+        "iteration": iteration,
+        "width": width,
+        "activation": activation,
+    }
+    torch.save(payload, os.path.join(checkpoint_dir, f"iter_{iteration}.pt"))
+    torch.save(payload, os.path.join(checkpoint_dir, "latest.pt"))
+    numbered = sorted(
+        (f for f in os.listdir(checkpoint_dir) if f.startswith("iter_")),
+        key=lambda f: int(f[len("iter_") : -3]),
+    )
+    for f in numbered[:-3]:
+        os.remove(os.path.join(checkpoint_dir, f))
+
+
+def run_training(
+    cfg: PPOConfig,
+    iterations: int,
+    device: torch.device | str = "cpu",
+    width: int = 32,
+    activation: str = "gelu",
+    eval_every: int = 10,
+) -> None:
+    """Train PPO for ``iterations`` rollout/update cycles.
+
+    Checkpoints go to ``cfg.checkpoint_dir``, TensorBoard logs to
+    ``cfg.log_dir``; an greedy evaluation runs every ``eval_every``
+    iterations and at the end.
+    """
+    device = torch.device(device)
+    torch.manual_seed(cfg.seed)
+    np.random.seed(cfg.seed)
+    gen = torch.Generator(device=device)
+    gen.manual_seed(cfg.seed)
+
+    env = Vectorized2048Env(
+        cfg.num_envs, seed=cfg.seed, board_size=cfg.board_size, spawn_p4=cfg.spawn_p4
+    )
+    policy = PolicyValueCNN(
+        in_channels=env.obs_shape[0],
+        n_actions=env.action_dim,
+        width=width,
+        board_size=cfg.board_size,
+        activation=activation,
+    ).to(device)
+    policy.train()
+    optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.lr)
+    buffer = RolloutBuffer(
+        cfg.num_envs, cfg.rollout_steps, env.obs_shape, env.action_dim, device
+    )
+    writer = SummaryWriter(cfg.log_dir)
+
+    obs = torch.as_tensor(env.reset(), device=device)
+    lane_steps = np.zeros(cfg.num_envs, dtype=np.int64)
+
+    try:
+        for it in range(iterations):
+            t0 = time.perf_counter()
+            ep_scores: list[int] = []
+            ep_max_tiles: list[int] = []
+            ep_steps: list[int] = []
+            for t in range(cfg.rollout_steps):
+                mask_t = torch.as_tensor(env.action_mask(), device=device)
+                actions, logprobs, values = select_action(policy, obs, mask_t, gen)
+                _obs_next, rewards_np, terminals_np, infos = env.step(
+                    actions.cpu().numpy()
+                )
+                buffer.store(
+                    t,
+                    obs,
+                    actions,
+                    logprobs,
+                    values,
+                    torch.as_tensor(rewards_np, device=device),
+                    torch.as_tensor(terminals_np, device=device),
+                    mask_t,
+                )
+                lane_steps += 1
+                done = np.flatnonzero(terminals_np)
+                if done.size:
+                    ep_scores.extend(infos["score"][done].tolist())
+                    ep_max_tiles.extend(infos["max_tile"][done].tolist())
+                    ep_steps.extend(lane_steps[done].tolist())
+                    lane_steps[done] = 0
+                # Partial reset: terminated envs get fresh boards before the
+                # next step. Their bootstrap value is the post-reset board's
+                # V (standard practice); GAE zeroes the bootstrap on
+                # terminals anyway, so the convention is harmless there.
+                obs = torch.as_tensor(env.reset(terminals_np), device=device)
+
+            elapsed = time.perf_counter() - t0
+            steps_per_s = cfg.num_envs * cfg.rollout_steps / elapsed
+
+            # Bootstrap on the post-final-step boards (no mask needed for
+            # the value head).
+            with torch.no_grad():
+                next_values = policy(obs)[1].squeeze(-1)
+            buffer.finish(next_values)
+            stats = apply_update(policy, optimizer, buffer, cfg, device)
+            buffer.reset()
+
+            # ---- TensorBoard ----
+            writer.add_scalar("train/loss_pi", stats["pi_loss"], it)
+            writer.add_scalar("train/loss_v", stats["v_loss"], it)
+            writer.add_scalar("train/entropy", stats["entropy"], it)
+            writer.add_scalar("train/clipfrac", stats["clipfrac"], it)
+            writer.add_scalar("train/approx_kl", stats["approx_kl"], it)
+            writer.add_scalar("train/steps_per_s", steps_per_s, it)
+            if ep_scores:
+                mt = np.asarray(ep_max_tiles, dtype=np.int64)
+                writer.add_scalar(
+                    "episode/mean_score", float(np.mean(ep_scores)), it
+                )
+                writer.add_scalar("episode/max_score", float(max(ep_scores)), it)
+                writer.add_scalar(
+                    "episode/max_tile_mean", float(mt.mean()), it
+                )
+                for th in _WIN_THRESHOLDS:
+                    writer.add_scalar(
+                        f"episode/win_rate_{th}", float((mt >= th).mean()), it
+                    )
+                writer.add_scalar(
+                    "episode/mean_steps", float(np.mean(ep_steps)), it
+                )
+
+            line = (
+                f"iter {it + 1}/{iterations} | {steps_per_s:,.0f} steps/s | "
+                f"pi_loss {stats['pi_loss']:.4f} | v_loss {stats['v_loss']:.4f} | "
+                f"entropy {stats['entropy']:.3f} | kl {stats['approx_kl']:.4f}"
+            )
+            if ep_scores:
+                line += (
+                    f" | eps {len(ep_scores)} mean_score {np.mean(ep_scores):.0f}"
+                    f" best_tile {mt.max()}"
+                )
+            if (it + 1) % eval_every == 0 or it + 1 == iterations:
+                ev = greedy_eval(
+                    policy, cfg, cfg.eval_episodes, device, seed=cfg.seed
+                )
+                for key, val in ev.items():
+                    writer.add_scalar(f"eval/{key}", float(val), it)
+                save_checkpoint(
+                    policy, cfg, it + 1, cfg.checkpoint_dir, width, activation
+                )
+                line += (
+                    f" | eval mean_score {ev['mean_score']:.0f}"
+                    f" mean_tile {ev['mean_max_tile']:.0f}"
+                )
+            print(line, flush=True)
+    finally:
+        writer.close()
+
+
+def main(argv=None) -> int:
     """Console-script entry point."""
-    print("train: not implemented yet")
+    cfg = PPOConfig()
+    p = argparse.ArgumentParser(
+        prog="train", description="PPO training for 2048"
+    )
+    p.add_argument("--seed", type=int, default=cfg.seed)
+    p.add_argument("--width", type=int, default=32)
+    p.add_argument(
+        "--activation", type=str, default="gelu", choices=["gelu", "relu", "silu"]
+    )
+    p.add_argument("--num-envs", type=int, default=cfg.num_envs)
+    p.add_argument("--rollout-steps", type=int, default=cfg.rollout_steps)
+    p.add_argument("--iterations", type=int, default=100)
+    p.add_argument("--eval-every", type=int, default=10)
+    p.add_argument("--eval-episodes", type=int, default=cfg.eval_episodes)
+    p.add_argument(
+        "--device",
+        type=str,
+        default="cuda" if torch.cuda.is_available() else "cpu",
+    )
+    p.add_argument("--log-dir", type=str, default=cfg.log_dir)
+    p.add_argument("--checkpoint-dir", type=str, default=cfg.checkpoint_dir)
+    args = p.parse_args(argv)
+
+    cfg.seed = args.seed
+    cfg.num_envs = args.num_envs
+    cfg.rollout_steps = args.rollout_steps
+    cfg.eval_episodes = args.eval_episodes
+    cfg.log_dir = args.log_dir
+    cfg.checkpoint_dir = args.checkpoint_dir
+    run_training(
+        cfg,
+        args.iterations,
+        device=args.device,
+        width=args.width,
+        activation=args.activation,
+        eval_every=args.eval_every,
+    )
     return 0
 
 

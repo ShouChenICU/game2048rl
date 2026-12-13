@@ -13,6 +13,20 @@ uv run evaluate  # 评估
 uv run play      # 试玩
 ```
 
+## 训练与评估
+
+```bash
+# 训练:默认 100 次迭代,64 并行环境 × 每轮 512 步;每 10 轮贪心评估并存档
+uv run train --iterations 100 --num-envs 64 --rollout-steps 512 \
+    --log-dir runs --checkpoint-dir checkpoints
+# 其余可调项见 --help:--seed / --width / --activation / --eval-every / --device 等
+
+# 评估:贪心(argmax)策略;--ckpt 缺省取 checkpoints/ 中最新存档
+uv run evaluate --ckpt checkpoints/latest.pt --episodes 100
+```
+
+检查点为 `latest.pt` + 最近 3 个 `iter_<N>.pt`(含模型、配置与网络超参);训练日志写 TensorBoard(`uv run tensorboard --logdir runs`)。
+
 ## 目录结构
 
 ```
@@ -21,7 +35,7 @@ src/game2048_rl/
 ├── config.py      # PPOConfig 超参数
 ├── env.py         # 向量化 2048 环境
 ├── models.py      # 策略/价值网络(PolicyValueCNN)
-├── ppo.py         # RolloutBuffer / GAE(实现中)
+├── ppo.py         # RolloutBuffer / GAE / PPO 更新
 ├── train.py       # 训练入口
 ├── evaluate.py    # 评估入口
 └── play.py        # 试玩入口
@@ -49,4 +63,4 @@ tests/             # pytest 测试
 
 ## 当前状态
 
-环境 ✅ / 模型 ✅ / PPO 实现中 / 训练脚本待集成
+环境 ✅ / 模型 ✅ / PPO ✅ / 训练脚本 ✅（冒烟通过）/ play 待实现

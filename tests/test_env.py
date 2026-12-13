@@ -208,3 +208,72 @@ def test_score_accounting():
     _, rewards, _, infos = env.step(np.array([LEFT]))
     assert rewards[0] == pytest.approx(8.0)  # two merges in one move
     assert infos["score"][0] == 20
+
+
+# 8. Action mask: trial-apply legality matching step semantics.
+
+
+def test_action_mask_shape_dtype():
+    env = Vectorized2048Env(3, seed=1)
+    mask = env.action_mask()
+    assert mask.shape == (3, 4)
+    assert mask.dtype == np.dtype(bool)
+
+
+def test_action_mask_empty_cells_allow_some_move():
+    env = _single_env()
+    _set(env, [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 4]])
+    mask = env.action_mask()
+    # Empty cells present => at least one direction must be legal.
+    assert mask[0].any()
+    # Fresh opening boards always leave empty cells.
+    env.reset()
+    mask = env.action_mask()
+    assert mask.shape == (1, 4)
+    assert mask[0].any()
+
+
+def test_action_mask_dead_board_all_false():
+    env = _single_env()
+    # Full checkerboard: no equal adjacent pair anywhere => no legal move.
+    _set(env, [[2, 4, 2, 4], [4, 2, 4, 2], [2, 4, 2, 4], [4, 2, 4, 2]])
+    mask = env.action_mask()
+    assert not mask[0].any()
+
+
+def test_action_mask_vertical_pair_up_down_legal():
+    env = _single_env()
+    # Vertical 2-pair in column 0: up merges it, down slides both tiles.
+    # Rows are left-packed with empty space to the right, so left is a
+    # no-op (False) while right slides the tiles (True).
+    _set(env, [[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+    mask = env.action_mask()
+    assert mask[0, UP]
+    assert mask[0, DOWN]
+    assert mask[0, RIGHT]
+    assert not mask[0, LEFT]
+
+
+def test_action_mask_full_columns_up_down_noop():
+    env = _single_env()
+    # Columns 0-1 full top-to-bottom with no equal vertical pair: up/down
+    # cannot move anything. Rows carry pairs: left merges, right slides.
+    _set(env, [[2, 2, 0, 0], [4, 4, 0, 0], [2, 2, 0, 0], [4, 4, 0, 0]])
+    mask = env.action_mask()
+    assert not mask[0, UP]
+    assert not mask[0, DOWN]
+    assert mask[0, LEFT]   # merges to 4 4
+    assert mask[0, RIGHT]  # slides right
+
+
+def test_action_mask_agrees_with_step_terminal():
+    # The mask and the terminal check share the move semantics: a dead
+    # board has no legal action, and stepping it changes nothing.
+    env = _single_env()
+    dead = [[2, 4, 2, 4], [4, 2, 4, 2], [2, 4, 2, 4], [4, 2, 4, 2]]
+    _set(env, dead)
+    assert not env.action_mask()[0].any()
+    _, rewards, terminals, _ = env.step(np.array([LEFT]))
+    assert terminals[0]
+    assert rewards[0] == 0.0
+    assert np.array_equal(env._boards[0], np.asarray(dead))

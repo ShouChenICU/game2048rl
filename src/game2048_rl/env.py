@@ -125,6 +125,21 @@ class Vectorized2048Env:
         """Total 4-valued tiles spawned since the last full reset (diagnostic)."""
         return self._spawn4_count
 
+    def action_mask(self) -> np.ndarray:
+        """Per-sub-env legality mask ``(n_envs, action_dim)`` bool.
+
+        ``mask[n, a]`` is True when applying action ``a`` to sub-env ``n``'s
+        current board changes it (any slide or merge). Computed by
+        trial-applying each direction through the same internal transform
+        :meth:`step` uses (:meth:`_apply_action`), so mask and move
+        semantics cannot drift apart.
+        """
+        mask = np.zeros((self.n_envs, self.action_dim), dtype=bool)
+        for action in range(self.action_dim):
+            res, _ = self._apply_action(self._boards, action)
+            mask[:, action] = (res != self._boards).any(axis=(1, 2))
+        return mask
+
     def set_boards(self, boards: np.ndarray) -> None:
         """Test/debug seam: overwrite board contents without touching scores or RNG.
 
@@ -179,29 +194,9 @@ class Vectorized2048Env:
             rows = np.flatnonzero(actions == action)
             if rows.size == 0:
                 continue
-            sub = boards[rows]
-            # Re-orient each board so its move becomes a left-merge along
-            # axis 2, merge, then undo the orientation.
-            if action == 0:  # up: lines are columns, top-first
-                lines = sub.transpose(0, 2, 1)
-            elif action == 1:  # right: rows reversed
-                lines = sub[:, :, ::-1]
-            elif action == 2:  # down: rows reversed, then columns as lines
-                lines = sub[:, ::-1, :].transpose(0, 2, 1)
-            else:  # left
-                lines = sub
-            merged, gain = _merge_rows(lines.reshape(rows.size * b, b))
-            merged4 = merged.reshape(rows.size, b, b)
-            if action == 0:
-                res = merged4.transpose(0, 2, 1)
-            elif action == 1:
-                res = merged4[:, :, ::-1]
-            elif action == 2:
-                res = merged4.transpose(0, 2, 1)[:, ::-1, :]
-            else:
-                res = merged4
+            res, gain = self._apply_action(boards[rows], action)
             new[rows] = res
-            gains[rows] = gain.reshape(rows.size, b).sum(axis=1)
+            gains[rows] = gain
 
         moved = (new != boards).any(axis=(1, 2))
         self._boards = new
@@ -221,6 +216,39 @@ class Vectorized2048Env:
         return self._encode(final), rewards, terminals, infos
 
     # -- internals ---------------------------------------------------------
+
+    def _apply_action(
+        self, boards: np.ndarray, action: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Slide+merge ``boards`` ``(N, B, B)`` in one direction; no spawn.
+
+        Returns ``(moved_boards, gains)`` with ``gains`` int64 ``(N,)``, the
+        total merge value per board. Shared by :meth:`step` and
+        :meth:`action_mask` so both see identical move semantics.
+        """
+        b = self.board_size
+        n = boards.shape[0]
+        # Re-orient each board so its move becomes a left-merge along
+        # axis 2, merge, then undo the orientation.
+        if action == 0:  # up: lines are columns, top-first
+            lines = boards.transpose(0, 2, 1)
+        elif action == 1:  # right: rows reversed
+            lines = boards[:, :, ::-1]
+        elif action == 2:  # down: rows reversed, then columns as lines
+            lines = boards[:, ::-1, :].transpose(0, 2, 1)
+        else:  # left
+            lines = boards
+        merged, gain = _merge_rows(lines.reshape(n * b, b))
+        merged4 = merged.reshape(n, b, b)
+        if action == 0:
+            res = merged4.transpose(0, 2, 1)
+        elif action == 1:
+            res = merged4[:, :, ::-1]
+        elif action == 2:
+            res = merged4.transpose(0, 2, 1)[:, ::-1, :]
+        else:
+            res = merged4
+        return res, gain.reshape(n, b).sum(axis=1)
 
     def _spawn_tiles(self, rows: np.ndarray) -> None:
         """Spawn one tile per env listed in ``rows`` (all must have an empty cell)."""

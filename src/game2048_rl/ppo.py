@@ -67,6 +67,16 @@ class RolloutBuffer:
         self.advantages = torch.zeros((T, N), **f32)
         self.returns = torch.zeros((T, N), **f32)
 
+    def reset(self) -> None:
+        """Clear collection state between rollouts.
+
+        Every slot is rewritten by :meth:`store` on the next rollout, so
+        this only zeroes the boolean storage explicitly (terminals False,
+        action masks all-legal) to leave a clean slate.
+        """
+        self.terminals.zero_()
+        self.masks.fill_(True)
+
     def store(
         self,
         t: int,
