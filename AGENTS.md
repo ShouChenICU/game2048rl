@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 仍是 stub;train/evaluate 与 `env.action_mask()` 已集成落地(051d436)——契约以本文件为准,不随进度改写。
+用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 为浏览器 UI(stdlib,零新依赖);train/evaluate 与 `env.action_mask()` 已集成落地(051d436)——契约以本文件为准,不随进度改写。
 
 ## 2. 模块契约
 
@@ -45,6 +45,14 @@
 - `load_checkpoint(path) -> (policy, cfg, iteration)`:网络形状取自 checkpoint 自身(state_dict shapes + 存档 `activation` + `cfg.board_size`),不用 CLI 缺省。
 - `latest_checkpoint(checkpoint_dir) -> str`:最大编号 `iter_<N>.pt`,否则 `latest.pt`;无档 `FileNotFoundError`。
 - `main(argv=None) -> int`:`[project.scripts]` 入口;`--ckpt` 缺省取 `latest_checkpoint(cfg.checkpoint_dir)`。
+
+### play.py — 浏览器 UI(stdlib `http.server` + 既有包,零新依赖)
+
+- `PlaySession(policy, seed=0, speed=8.0)`:策略注入式(测试免 checkpoint),单锁守护 env/计分/历史。`state()`;`act(action)`(仅 human;AI 模式或终局 → `PlayError` 409,动作越界 → 400);`set_mode("ai"|"human")`(AI 中途接管不重置);`set_speed(v)`(钳制 1..30);`restart()`(有进展则计入历史);`set_boards(boards)`(测试接缝);`close()`。
+- AI 后台线程按 `1/speed` 贪心推进(`policy(obs, mask)[0].argmax`,`no_grad`);终局记录历史、停 ~1.5 s、全量 reset、`episode += 1`。
+- `serve(host, port, session) -> ThreadingHTTPServer`(不 serve;测试用 port 0);`PlayHandler` 路由:`GET /`(play.html)、`GET /state`;`POST /act {"action":0..3}`、`POST /mode {"mode"}`、`POST /restart`、`POST /speed {"steps_per_s"}`;错误 `{"error": ...}`(400 校验 / 404 未知路由 / 409 状态冲突)。
+- `state` 键:`board`(4×4 值,obs 平面 argmax 解码,复用 `env._VALUES`)/ `score` / `max_tile` / `terminal` / `mode` / `episode` / `steps` / `history`(最近 10 局 `{score, max_tile}`)/ `speed`。
+- `main(argv=None) -> int`:`--host --port --ckpt --device --speed`;`--ckpt` 缺省经 `evaluate.latest_checkpoint` 解析;无档 → stderr 报错返回 2。
 
 ## 3. 不变量(破坏即 bug)
 

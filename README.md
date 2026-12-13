@@ -10,7 +10,7 @@
 uv sync          # 安装依赖(含 dev 依赖)
 uv run train     # 训练
 uv run evaluate  # 评估
-uv run play      # 试玩
+uv run play      # 浏览器 UI → http://localhost:8000(观战/对战,方向键或 WASD)
 ```
 
 ## 训练与评估
@@ -63,4 +63,4 @@ tests/             # pytest 测试
 
 ## 当前状态
 
-环境 ✅ / 模型 ✅ / PPO ✅ / 训练与评估 ✅（冒烟通过）/ play 待实现
+环境 ✅ / 模型 ✅ / PPO ✅ / 训练与评估 ✅（冒烟通过）/ play ✅（浏览器 UI:观战 + 对战）

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2048 — 观战 / 对战</title>
+<style>
+:root { --bg: #faf8ef; --board: #bbada0; --cell: #cdc1b4; --text: #776e65; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+       font-family: "Helvetica Neue", Arial, sans-serif; }
+h1 { margin: 0 0 4px; font-size: 44px; color: #776e65; }
+h2 { margin: 14px 0 6px; font-size: 15px; }
+#wrap { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+#board { position: relative; width: 340px; height: 340px; padding: 10px;
+         background: var(--board); border-radius: 8px;
+         display: grid; grid-template: repeat(4, 1fr) / repeat(4, 1fr); gap: 10px; }
+.tile { display: flex; align-items: center; justify-content: center;
+        border-radius: 4px; background: var(--cell);
+        font-size: 34px; font-weight: 700; color: var(--text); }
+#overlay { position: absolute; inset: 0; border-radius: 8px; display: none;
+           flex-direction: column; align-items: center; justify-content: center;
+           gap: 12px; background: rgba(238, 228, 218, 0.78);
+           font-size: 22px; font-weight: 700; }
+#overlay.show { display: flex; }
+aside { width: 260px; }
+.stat { display: flex; justify-content: space-between; padding: 4px 0;
+        border-bottom: 1px solid #d8cdbf; font-size: 15px; }
+.stat b { font-size: 17px; }
+#modes, #actions { display: flex; gap: 8px; margin: 14px 0 6px; }
+button { flex: 1; padding: 8px 10px; border: 0; border-radius: 6px; cursor: pointer;
+         background: #8f7a66; color: #f9f6f2; font-size: 14px; font-weight: 700; }
+button:hover { background: #7d6a58; }
+button.on { background: #f65e3b; }
+label { display: block; margin-top: 12px; font-size: 14px; }
+input[type=range] { width: 100%; }
+#status { margin-top: 12px; font-size: 14px; }
+ol { margin: 0; padding-left: 22px; font-size: 14px; }
+ol li { padding: 2px 0; }
+</style>
+</head>
+<body>
+<h1>2048</h1>
+<div id="wrap">
+  <div id="board">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+    <div id="overlay">本局结束 — <span id="final"></span><button id="again">重新开始</button></div>
+  </div>
+  <aside>
+    <div class="stat"><span>分数</span><b id="score">0</b></div>
+    <div class="stat"><span>最大块</span><b id="maxtile">0</b></div>
+    <div class="stat"><span>局数</span><b id="episode">0</b></div>
+    <div class="stat"><span>本局步数</span><b id="steps">0</b></div>
+    <div id="modes">
+      <button id="m-watch">AI 观战</button>
+      <button id="m-human">人类对战</button>
+      <button id="m-take">AI 接管</button>
+    </div>
+    <div id="actions"><button id="restart">重新开始</button></div>
+    <label>速度 <span id="speedv"></span> 步/s
+      <input type="range" id="speed" min="1" max="30" step="1">
+    </label>
+    <div id="status"></div>
+    <h2>最近 10 局(分数 / 最大块)</h2>
+    <ol id="history"></ol>
+  </aside>
+</div>
+<script>
+"use strict";
+// 动作编码与 env 一致:0=上 1=右 2=下 3=左
+const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3,
+               w: 0, d: 1, s: 2, a: 3, W: 0, D: 1, S: 2, A: 3 };
+const COLORS = { 2: "#eee4da", 4: "#ede0c8", 8: "#f2b179", 16: "#f59563",
+                 32: "#f67c5f", 64: "#f65e3b", 128: "#edcf72", 256: "#edcc61",
+                 512: "#edc850", 1024: "#edc53f", 2048: "#edc22e" };
+const $ = (id) => document.getElementById(id);
+const tiles = Array.from(document.querySelectorAll(".tile"));
+let mode = "ai", terminal = false;
+
+function post(path, obj) {
+  return fetch(path, { method: "POST", body: JSON.stringify(obj || {}) });
+}
+async function act(a) {
+  if (mode !== "human" || terminal) return;
+  await post("/act", { action: a });
+}
+function paint(tile, v) {
+  tile.textContent = v ? v : "";
+  if (!v) { tile.style.background = ""; tile.style.color = ""; return; }
+  tile.style.background = COLORS[v] || (v >= 4096 ? "#3c3a32" : "#edc22e");
+  tile.style.color = v <= 4 ? "#776e65" : "#f9f6f2";
+  if (v >= 4096) tile.style.boxShadow = "0 0 12px 2px rgba(243, 215, 116, 0.6)";
+  else tile.style.boxShadow = "";
+}
+function render(s) {
+  mode = s.mode; terminal = s.terminal;
+  s.board.flat().forEach((v, i) => paint(tiles[i], v));
+  $("score").textContent = s.score;
+  $("maxtile").textContent = s.max_tile;
+  $("episode").textContent = s.episode;
+  $("steps").textContent = s.steps;
+  $("speed").value = Math.round(s.speed);
+  $("speedv").textContent = Math.round(s.speed);
+  $("status").textContent =
+    (s.mode === "ai" ? "AI 观战中" : "人类对战 — 方向键 / WASD") + (s.terminal ? " · 已结束" : "");
+  $("m-watch").classList.toggle("on", s.mode === "ai");
+  $("m-human").classList.toggle("on", s.mode === "human");
+  $("overlay").classList.toggle("show", s.terminal);
+  $("final").textContent = "分数 " + s.score + " · 最大块 " + s.max_tile;
+  $("history").replaceChildren(...s.history.map((h) => {
+    const li = document.createElement("li");
+    li.textContent = h.score + " / " + h.max_tile;
+    return li;
+  }));
+}
+async function poll() {
+  try { render(await (await fetch("/state")).json()); } catch (e) { /* 服务未就绪 */ }
+}
+document.addEventListener("keydown", (e) => {
+  const a = KEYS[e.key];
+  if (a !== undefined) { e.preventDefault(); act(a); }
+});
+$("m-watch").onclick = async () => { await post("/restart"); await post("/mode", { mode: "ai" }); };
+$("m-human").onclick = () => post("/mode", { mode: "human" });
+$("m-take").onclick = () => post("/mode", { mode: "ai" });
+$("restart").onclick = $("again").onclick = () => post("/restart");
+$("speed").oninput = (e) => post("/speed", { steps_per_s: +e.target.value });
+poll();
+setInterval(poll, 250);
+</script>
+</body>
+</html>
