@@ -17,9 +17,9 @@ uv run play      # 试玩
 src/game2048_rl/
 ├── __init__.py    # 包入口与版本号
 ├── config.py      # PPOConfig 超参数
-├── env.py         # 向量化 2048 环境(待实现)
-├── models.py      # 策略/价值网络(待实现)
-├── ppo.py         # RolloutBuffer / GAE(待实现)
+├── env.py         # 向量化 2048 环境
+├── models.py      # 策略/价值网络(PolicyValueCNN)
+├── ppo.py         # RolloutBuffer / GAE(实现中)
 ├── train.py       # 训练入口
 ├── evaluate.py    # 评估入口
 └── play.py        # 试玩入口
@@ -28,6 +28,23 @@ tests/             # pytest 测试
 
 日志写入 `runs/`,检查点写入 `checkpoints/`(均已 gitignore)。
 
+## 模型架构
+
+`PolicyValueCNN`(`src/game2048_rl/models.py`):轻量级策略/价值 CNN,输入为 `(N, 14, 4, 4)` 的 one-hot 平面编码(14 = 空格子 + 2…8192 各一页,与 `env.py` 对应)。
+
+层结构(卷积均为 3×3、`padding=1`):
+
+1. **stem**:`Conv2d(in_channels, width, 3)` + `BatchNorm2d` + 激活
+2. **mid**:`Conv2d(width, width, 3)` + `BatchNorm2d` + 激活
+3. **head**:`Conv2d(width, width, 3)` + `BatchNorm2d`(不加激活)
+4. **残差跳连**:`h = act(head 输出 + stem 输出)`
+5. **策略头**:`Flatten(width×4×4)` → `Linear(n_actions)`
+6. **价值头**:`Flatten(...)` → `Linear(1)`
+
+- **激活(默认 GELU)**:构造参数 `activation` 可选 `"gelu"` / `"relu"` / `"silu"`。默认 GELU:平滑、在 4×4 特征图上没有死神经元、零参数开销;SiLU 是等参数的备选。
+- **宽度(容量旋钮)**:`width` 是唯一决定参数量的旋钮。实测参数量:`width=32` → 25,317(默认);`width=64` → 87,493,容量不够时再调高。
+- **动作掩码契约**:`forward(obs, action_mask=None)` 返回原始 logits `(N, n_actions)` 与价值 `(N, 1)`,log_softmax/softmax 由调用方完成;传入 `(N, n_actions)` 的 bool `action_mask` 时,非法动作 logit 置 `-inf`,契约要求每行至少一个 `True`。
+
 ## 当前状态
 
-脚手架完成:项目结构、依赖与配置桩已就绪;环境与 PPO 逻辑待实现。
+环境 ✅ / 模型 ✅ / PPO 实现中 / 训练脚本待集成
