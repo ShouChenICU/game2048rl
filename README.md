@@ -25,7 +25,7 @@ uv run train --iterations 100 --num-envs 64 --rollout-steps 512 \
 uv run evaluate --ckpt checkpoints/latest.pt --episodes 100
 ```
 
-检查点为 `latest.pt` + 最近 3 个 `iter_<N>.pt`(含模型、配置与网络超参);训练日志写 TensorBoard(`uv run tensorboard --logdir runs`)。
+检查点为 `latest.pt` + 按 eval 分数保留最优 3 个 `iter_<N>.pt`(含模型、配置与网络超参);训练日志写 TensorBoard(`uv run tensorboard --logdir runs`)。
 
 ## 目录结构
 

@@ -28,32 +28,44 @@ def save_checkpoint(
     policy: torch.nn.Module,
     cfg: PPOConfig,
     iteration: int,
+    eval_score: float,
     checkpoint_dir: str,
     width: int,
     activation: str,
 ) -> None:
-    """Write ``iter_<N>.pt`` + ``latest.pt``; keep the 3 newest numbered ones.
+    """Write ``iter_<N>.pt`` + ``latest.pt``; keep the 3 highest eval scores.
 
     The payload carries the model state, the full config, the iteration
-    number, and the network knobs (``width`` / ``activation``) needed to
-    rebuild the architecture on load.
+    number, the greedy ``eval_score``, and the network knobs (``width`` /
+    ``activation``) needed to rebuild the architecture on load. Files from
+    before the score key count as -inf; ties break toward the newer file.
     """
     os.makedirs(checkpoint_dir, exist_ok=True)
     payload = {
         "model": policy.state_dict(),
         "cfg": asdict(cfg),
         "iteration": iteration,
+        "eval_score": eval_score,
         "width": width,
         "activation": activation,
     }
     torch.save(payload, os.path.join(checkpoint_dir, f"iter_{iteration}.pt"))
     torch.save(payload, os.path.join(checkpoint_dir, "latest.pt"))
-    numbered = sorted(
-        (f for f in os.listdir(checkpoint_dir) if f.startswith("iter_")),
-        key=lambda f: int(f[len("iter_") : -3]),
-    )
-    for f in numbered[:-3]:
-        os.remove(os.path.join(checkpoint_dir, f))
+    scored = [
+        (
+            torch.load(os.path.join(checkpoint_dir, f), map_location="cpu", weights_only=True).get(
+                "eval_score", float("-inf")
+            ),
+            int(f[len("iter_") : -3]),
+            f,
+        )
+        for f in os.listdir(checkpoint_dir)
+        if f.startswith("iter_")
+    ]
+    keep = {f for *_, f in sorted(scored, reverse=True)[:3]}
+    for *_, f in scored:
+        if f not in keep:
+            os.remove(os.path.join(checkpoint_dir, f))
 
 
 def run_training(
@@ -183,7 +195,7 @@ def run_training(
                 for key, val in ev.items():
                     writer.add_scalar(f"eval/{key}", float(val), it)
                 save_checkpoint(
-                    policy, cfg, it + 1, cfg.checkpoint_dir, width, activation
+                    policy, cfg, it + 1, ev["mean_score"], cfg.checkpoint_dir, width, activation
                 )
                 line += (
                     f" | eval mean_score {ev['mean_score']:.0f}"

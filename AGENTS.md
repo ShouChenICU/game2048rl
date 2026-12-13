@@ -36,7 +36,7 @@
 ### train.py — `run_training(cfg, iterations, device="cpu", width=32, activation="gelu", eval_every=10)`
 
 - `run_training(...) -> None`:跑 `iterations` 轮 PPO;rollout→`buffer.finish(next_values)`→`apply_update`→`buffer.reset()`;TensorBoard 写 `cfg.log_dir`(`train/*`、`episode/*`、`eval/*`);每 `eval_every` 轮及收尾做贪心评估并存档;每轮向 stdout 打印一行摘要。
-- `save_checkpoint(policy, cfg, iteration, checkpoint_dir, width, activation) -> None`:payload 为 `model`(state_dict)/`cfg`(asdict)/`iteration`/`width`/`activation`;写 `iter_<N>.pt` + `latest.pt`,只保留最近 3 个编号档。
+- `save_checkpoint(policy, cfg, iteration, eval_score, checkpoint_dir, width, activation) -> None`:payload 为 `model`(state_dict)/`cfg`(asdict)/`iteration`/`eval_score`/`width`/`activation`;写 `iter_<N>.pt` + `latest.pt`,按 `eval_score` 保留最优 3 个编号档(缺键视为 -inf,平分为新档)。
 - `main(argv=None) -> int`:`[project.scripts]` 入口,argparse 封装 `run_training`。
 
 ### evaluate.py — `greedy_eval(policy, cfg, episodes, device, seed=0) -> dict`

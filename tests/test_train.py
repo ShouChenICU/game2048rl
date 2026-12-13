@@ -59,10 +59,28 @@ def test_smoke_training_and_eval(tmp_path):
     assert res["mean_steps"] >= 1.0
 
 
-def test_checkpoint_pruning_keeps_last_three(tmp_path):
+def test_checkpoint_retention_keeps_top_three_scores(tmp_path, monkeypatch):
+    from game2048_rl import train as train_mod
+
     cfg = _tiny_cfg(tmp_path)
+    ckpt_dir = str(tmp_path / "ckpts")
+    seen: dict[int, float] = {}
+    real = train_mod.save_checkpoint
+
+    def spy(policy, cfg, iteration, eval_score, checkpoint_dir, width, activation):
+        seen[iteration] = eval_score
+        real(policy, cfg, iteration, eval_score, checkpoint_dir, width, activation)
+
+    monkeypatch.setattr(train_mod, "save_checkpoint", spy)
     run_training(cfg, iterations=5, device="cpu", width=4, eval_every=1)
-    files = os.listdir(str(tmp_path / "ckpts"))
-    numbered = sorted(f for f in files if f.startswith("iter_"))
-    assert numbered == ["iter_3.pt", "iter_4.pt", "iter_5.pt"]
-    assert "latest.pt" in files
+
+    top3 = sorted(seen, key=lambda n: (seen[n], n), reverse=True)[:3]
+    files = sorted(f for f in os.listdir(ckpt_dir) if f.startswith("iter_"))
+    assert files == sorted(f"iter_{n}.pt" for n in top3)
+    assert "latest.pt" in os.listdir(ckpt_dir)
+    for f in files:
+        stored = torch.load(
+            os.path.join(ckpt_dir, f), map_location="cpu", weights_only=True
+        )
+        assert stored["eval_score"] == seen[stored["iteration"]]
+        assert stored["eval_score"] >= min(seen.values())
