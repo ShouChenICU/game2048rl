@@ -18,6 +18,10 @@ from game2048_rl.models import PolicyValueCNN
 from game2048_rl.ppo import RolloutBuffer, apply_update, select_action
 
 _WIN_THRESHOLDS = (2048, 1024, 512)
+# Rewards are score-scale (episodes ~480 steps → returns ~46k); scale before
+# storage so GAE/values/v_loss live on an O(1) scale. Episode stats stay raw
+# (infos["score"] untouched).
+_REWARD_SCALE = 1.0 / 1024.0
 
 
 def save_checkpoint(
@@ -110,7 +114,7 @@ def run_training(
                     actions,
                     logprobs,
                     values,
-                    torch.as_tensor(rewards_np, device=device),
+                    torch.as_tensor(rewards_np * _REWARD_SCALE, device=device),
                     torch.as_tensor(terminals_np, device=device),
                     mask_t,
                 )
