@@ -2,6 +2,8 @@
 
 用 PPO(Proximal Policy Optimization)智能体玩 2048:基于 PyTorch,使用 uv 管理依赖。
 
+> 项目级指令:[AGENTS.md](AGENTS.md)(维护前必读)。
+
 ## 快速开始
 
 ```bash
