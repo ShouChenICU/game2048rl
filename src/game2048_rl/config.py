@@ -8,7 +8,7 @@ class PPOConfig:
     """PPO hyperparameters and 2048 environment settings."""
 
     # --- PPO ---
-    gamma: float = 0.99  # discount factor for future rewards
+    gamma: float = 0.995  # discount factor for future rewards
     gae_lambda: float = 0.97  # GAE advantage-estimation trace parameter
     clip_coef: float = 0.2  # probability-ratio clipping threshold
     ent_coef: float = 0.01  # entropy bonus coefficient (exploration)

@@ -31,7 +31,7 @@
 
 ### config.py — `PPOConfig`(`@dataclass`)
 
-`gamma=0.99, gae_lambda=0.97, clip_coef=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5, lr=2.5e-4, num_envs=64, rollout_steps=512, ppo_epochs=8, minibatch_size=4096, seed=0, eval_episodes=100, checkpoint_dir="checkpoints", log_dir="runs", board_size=4, spawn_p4=0.1, max_tile_value=8192`
+`gamma=0.995, gae_lambda=0.97, clip_coef=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5, lr=2.5e-4, num_envs=64, rollout_steps=512, ppo_epochs=8, minibatch_size=4096, seed=0, eval_episodes=100, checkpoint_dir="checkpoints", log_dir="runs", board_size=4, spawn_p4=0.1, max_tile_value=8192`
 
 ### train.py — `run_training(cfg, iterations, device="cpu", width=32, activation="gelu", eval_every=10, resume=None)`
 

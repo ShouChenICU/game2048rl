@@ -104,7 +104,7 @@ def test_buffer_finish_normalizes_advantages():
     std = flat.std().item()
     assert 0.99 <= std <= 1.01
     # returns stay unnormalized: they equal the raw GAE returns
-    _, ret_raw = compute_gae(buf.rewards, buf.values, buf.terminals, nv, 0.99, 0.97)
+    _, ret_raw = compute_gae(buf.rewards, buf.values, buf.terminals, nv, 0.995, 0.97)
     assert torch.allclose(buf.returns, ret_raw, atol=1e-6)
 
 
