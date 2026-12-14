@@ -17,7 +17,7 @@ class PPOConfig:
     lr: float = 2.5e-4  # Adam learning rate
     num_envs: int = 64  # number of parallel environments
     rollout_steps: int = 512  # steps collected per env before each update
-    ppo_epochs: int = 4  # optimization passes per rollout batch
+    ppo_epochs: int = 8  # optimization passes per rollout batch
     minibatch_size: int = 4096  # samples per SGD minibatch
     seed: int = 0  # global RNG seed
 
