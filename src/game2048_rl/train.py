@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import time
 from dataclasses import asdict
@@ -22,6 +23,11 @@ _WIN_THRESHOLDS = (2048, 1024, 512)
 # storage so GAE/values/v_loss live on an O(1) scale. Episode stats stay raw
 # (infos["score"] untouched).
 _REWARD_SCALE = 1.0 / 1024.0
+
+
+def _lr_at(cfg: PPOConfig, it: int, total: int) -> float:
+    """Cosine LR: ``cfg.lr`` at ``it == 0``, decaying to ~0 at ``total - 1``."""
+    return cfg.lr * 0.5 * (1.0 + math.cos(math.pi * it / max(total - 1, 1)))
 
 
 def save_checkpoint(
@@ -135,6 +141,7 @@ def run_training(
 
     try:
         for it in range(start, iterations):
+            optimizer.param_groups[0]["lr"] = _lr_at(cfg, it, iterations)
             t0 = time.perf_counter()
             ep_scores: list[int] = []
             ep_max_tiles: list[int] = []

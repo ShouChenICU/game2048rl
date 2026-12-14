@@ -9,7 +9,7 @@ import torch
 from game2048_rl.config import PPOConfig
 from game2048_rl.evaluate import greedy_eval
 from game2048_rl.models import PolicyValueCNN
-from game2048_rl.train import run_training
+from game2048_rl.train import _lr_at, run_training
 
 _METRIC_KEYS = (
     "mean_score",
@@ -102,3 +102,11 @@ def test_resume_continues_from_checkpoint(tmp_path):
         os.path.join(ckpt_dir, "latest.pt"), map_location="cpu", weights_only=True
     )
     assert latest["iteration"] > 2
+
+
+def test_lr_at_cosine_schedule():
+    cfg = PPOConfig()
+    assert _lr_at(cfg, 0, 1000) == pytest.approx(cfg.lr)
+    assert _lr_at(cfg, 999, 1000) == pytest.approx(0.0, abs=1e-9)
+    lrs = [_lr_at(cfg, it, 1000) for it in range(0, 1000, 37)]
+    assert all(a > b for a, b in zip(lrs, lrs[1:]))
