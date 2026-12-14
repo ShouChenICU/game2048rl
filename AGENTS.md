@@ -33,7 +33,7 @@
 
 `gamma=0.995, gae_lambda=0.97, clip_coef=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5, lr=2.5e-4, num_envs=64, rollout_steps=512, ppo_epochs=8, minibatch_size=4096, seed=0, eval_episodes=100, checkpoint_dir="checkpoints", log_dir="runs", board_size=4, spawn_p4=0.1, max_tile_value=8192`
 
-### train.py — `run_training(cfg, iterations, device="cpu", width=32, activation="gelu", eval_every=10, resume=None)`
+### train.py — `run_training(cfg, iterations, device="cpu", width=48, activation="gelu", eval_every=10, resume=None)`
 
 - `run_training(...) -> None`:跑 `iterations` 轮 PPO;rollout→`buffer.finish(next_values)`→`apply_update`→`buffer.reset()`;TensorBoard 写 `cfg.log_dir`(`train/*`、`episode/*`、`eval/*`);每 `eval_every` 轮及收尾做贪心评估并存档;每轮向 stdout 打印一行摘要。每轮顶部按余弦调度设学习率:`_lr_at(cfg, it, total) = cfg.lr·0.5·(1+cos(π·it/(total−1)))`(绝对 `it`,resume 续训沿用同一曲线;无 config 字段/CLI 开关)。`resume=<path>` 时从该 checkpoint 的 iteration 续训(`iterations` 为绝对终点),校验 width/activation/board_size 与存档一致(不符抛 `ValueError`);Adam 状态不持久化,RNG 按 `cfg.seed` 重新播种(观测流从头重播)。
 - `save_checkpoint(policy, cfg, iteration, eval_score, checkpoint_dir, width, activation) -> None`:payload 为 `model`(state_dict)/`cfg`(asdict)/`iteration`/`eval_score`/`width`/`activation`;写 `iter_<N>.pt` + `latest.pt`,按 `eval_score` 保留最优 3 个编号档(缺键视为 -inf,平分为新档)。
