@@ -78,7 +78,7 @@ def run_training(
     cfg: PPOConfig,
     iterations: int,
     device: torch.device | str = "cpu",
-    width: int = 48,
+    width: int = 64,
     activation: str = "gelu",
     eval_every: int = 10,
     resume: str | None = None,
@@ -245,7 +245,7 @@ def main(argv=None) -> int:
         prog="train", description="PPO training for 2048"
     )
     p.add_argument("--seed", type=int, default=cfg.seed)
-    p.add_argument("--width", type=int, default=48)
+    p.add_argument("--width", type=int, default=64)
     p.add_argument(
         "--activation", type=str, default="gelu", choices=["gelu", "relu", "silu"]
     )

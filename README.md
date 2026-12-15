@@ -58,7 +58,7 @@ tests/             # pytest 测试
 6. **价值头**:`Flatten(...)` → `Linear(1)`
 
 - **激活(默认 GELU)**:构造参数 `activation` 可选 `"gelu"` / `"relu"` / `"silu"`。默认 GELU:平滑、在 4×4 特征图上没有死神经元、零参数开销;SiLU 是等参数的备选。
-- **宽度(容量旋钮)**:`width` 是唯一决定参数量的旋钮。实测参数量:`width=32` → 25,317;`width=48` → 51,797(默认);`width=64` → 87,493,容量不够时再调高。
+- **宽度(容量旋钮)**:`width` 是唯一决定参数量的旋钮。实测参数量:`width=32` → 25,317;`width=48` → 51,797;`width=64` → 87,493(默认),容量不够时再调高。
 - **动作掩码契约**:`forward(obs, action_mask=None)` 返回原始 logits `(N, n_actions)` 与价值 `(N, 1)`,log_softmax/softmax 由调用方完成;传入 `(N, n_actions)` 的 bool `action_mask` 时,非法动作 logit 置 `-inf`,契约要求每行至少一个 `True`。
 
 ## 当前状态
