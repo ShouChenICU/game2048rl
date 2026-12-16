@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>og.png source</title>
+<!-- Source of og.png: the real model plays a seeded greedy game; the latest
+     roomy board at its peak tile is screenshotted at 1200×630.
+     Regenerate: serve docs/, open og.html[?seed=N], wait for body[data-ready]. -->
+<link rel="stylesheet" href="./css/style.css">
+<style>
+html, body { width: 1200px; height: 630px; overflow: hidden; }
+body {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 64px;
+  padding: 0 76px;
+  background:
+    radial-gradient(640px 480px at 0% 0%, rgba(255, 138, 61, 0.2), transparent 60%),
+    radial-gradient(640px 520px at 100% 100%, rgba(56, 217, 245, 0.18), transparent 60%),
+    var(--bg);
+}
+*, *::before, *::after { animation: none !important; transition: none !important; }
+.copy { flex: 1; }
+.brand { font-size: 22px; }
+h1 { margin: 28px 0 14px; font-size: 64px; font-weight: 900; line-height: 1.15; }
+h1 em {
+  font-style: normal;
+  background: linear-gradient(90deg, var(--ai), #8fa8ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lead { color: var(--muted); font-size: 21px; }
+.stats { margin: 30px 0 0; gap: 12px; }
+.stats li { padding: 14px 18px; }
+.stats b { font-size: 30px; }
+.stats span { font-size: 14px; }
+.cta { display: flex; align-items: center; gap: 16px; margin-top: 30px; color: var(--muted); font-size: 18px; }
+.cta b {
+  padding: 10px 24px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--human), var(--hot));
+  color: #1a0905;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+.shot { width: 430px; }
+.shot header, .shot footer { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.shot header { margin-bottom: 14px; font-weight: 700; }
+.shot header .dot { background: var(--ai); box-shadow: 0 0 10px var(--ai); }
+.shot header span:last-child { margin-left: auto; color: var(--muted); font-weight: 400; }
+.shot footer { justify-content: space-between; margin-top: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.shot footer b { color: var(--ai); font-size: 26px; }
+.shot .board { box-shadow: inset 0 0 0 1px rgba(56, 217, 245, 0.35), 0 0 70px rgba(56, 217, 245, 0.2); }
+</style>
+</head>
+<body>
+<div class="copy">
+  <div class="brand"><span class="logo">2048</span>人机对决</div>
+  <h1>你能赢过 <em>AI</em> 吗？</h1>
+  <p class="lead">和 PPO 强化学习训练的 2048 智能体同场 PK<br>模型在浏览器本地推理，打完一键生成战报</p>
+  <ul class="stats">
+    <li><b>97%</b><span>对局合成 2048</span></li>
+    <li><b>6.2 万</b><span>平均得分</span></li>
+    <li><b>87k</b><span>参数 · 本地推理</span></li>
+  </ul>
+  <p class="cta"><b>在线 PK →</b>shouchenicu.github.io/game2048rl</p>
+</div>
+<div class="shot">
+  <header><span class="dot"></span>AI 实战盘面<span id="step"></span></header>
+  <div class="board-wrap"><div class="board" id="board"></div></div>
+  <footer><span>得分 <b id="score"></b></span><span id="max"></span></footer>
+</div>
+<script type="module">
+import { loadModel, forward } from './js/model.js';
+import { createGame } from './js/game.js';
+import { createBoardView } from './js/board.js';
+import { fmt } from './js/share.js';
+
+const MIN_EMPTY = 4; // a roomier board reads better than a cramped endgame
+const TARGET_TILE = 4096;
+const MAX_SEEDS = 8;
+
+const mulberry32 = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const m = await loadModel('./weights.json');
+const model = { forward: (obs) => forward(m, obs) };
+const seed0 = Number(new URLSearchParams(location.search).get('seed')) || 1;
+
+// Play seeded greedy games; keep the latest roomy board holding the game's peak tile.
+let best = null;
+for (let seed = seed0; seed < seed0 + MAX_SEEDS && !(best?.maxTile >= TARGET_TILE); seed++) {
+  const rnd = mulberry32(seed);
+  const g = createGame({ model, spawnFn: () => [rnd(), rnd()] });
+  g.restart();
+  let pick = null;
+  while (!g.state.terminal) {
+    g.aiMove();
+    const s = g.state;
+    if (s.board.filter((v) => !v).length >= MIN_EMPTY && s.maxTile >= (pick?.maxTile ?? 0)) {
+      pick = { board: s.board, score: s.score, maxTile: s.maxTile, step: g.lastEvents.length, seed };
+    }
+  }
+  if (!best || pick.maxTile > best.maxTile) best = pick;
+}
+
+createBoardView(document.getElementById('board')).render(best.board, []);
+document.getElementById('step').textContent = `第 ${fmt(best.step)} 步`;
+document.getElementById('score').textContent = fmt(best.score);
+document.getElementById('max').textContent = `最大块 ${best.maxTile}`;
+document.body.dataset.ready = best.seed;
+</script>
+</body>
+</html>

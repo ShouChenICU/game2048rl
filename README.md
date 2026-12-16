@@ -3,19 +3,24 @@
 <p align="center">用 PPO(Proximal Policy Optimization)智能体玩 2048:PyTorch + numpy,uv 管理依赖,贪心评估终局 97% 上 2048。</p>
 
 <p align="center">
+  <a href="https://shouchenicu.github.io/game2048rl/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF_PK-%E6%89%93%E5%BC%80-ff5d73" alt="在线 PK"></a>
   <img src="https://img.shields.io/badge/python-3.12-3069c4" alt="python 3.12">
   <img src="https://img.shields.io/badge/uv-managed-7c3aed" alt="uv">
   <img src="https://img.shields.io/badge/pytorch-2.15-ee4c2c" alt="pytorch 2.15">
-  <img src="https://img.shields.io/badge/tests-passing-brightgreen" alt="tests passing">
+  <img src="https://img.shields.io/badge/tests-74_passed-brightgreen" alt="tests 74 passed">
   <img src="https://img.shields.io/badge/wr2048-97%25-blueviolet" alt="wr2048 97%">
+</p>
+
+<p align="center">
+  <a href="https://shouchenicu.github.io/game2048rl/"><img src="docs/og.png" width="720" alt="2048 人机对决:你能赢过 AI 吗?"></a>
 </p>
 
 > 项目级指令:[AGENTS.md](AGENTS.md)(维护前必读;契约以它为准)。
 
-## 📊 亮点 / 成绩
+## 📊 成绩
 
 | 指标(贪心 200 局,12k 迭代) | 数值 |
-|---|---|
+| --- | --- |
 | win_rate_2048 | **0.97**(基线 0.81) |
 | win_rate_1024 / 512 | 99–100% / 100% |
 | mean_score | 61,520–62,928 |
@@ -24,13 +29,24 @@
 
 训练预算:64 envs × 512 步/轮 × 12k 轮 ≈ 3.9×10⁷ env steps,约 5 h GPU(单卡、与其他训练并发)。
 
+## 🎮 在线人机 PK
+
+**[shouchenicu.github.io/game2048rl](https://shouchenicu.github.io/game2048rl/)**:你和训练好的 AI 同时开局,双方都终局后比总分。
+
+- **浏览器内推理**:w64 权重导出为 TF.js(BN 折入卷积),不需要后端;JS 版环境与模型均经 parity 测试与 Python 逐位/逐值对齐。
+- **移动端适配**:手机滑动棋盘、电脑方向键 / WASD;小屏自动紧凑布局,一屏放下。
+- **快进**:你终局后可一键快进 AI 的剩余几千步。
+- **成绩分享**:结算生成战报图(长按保存/系统分享),并可复制带成绩的挑战链接 `?s=分数&m=最大块`,好友打开即见挑战目标。
+
+部署:Settings → Pages → branch `main`、目录 `/docs`。换权重后 `uv run python scripts/export_tfjs.py` 重导 `docs/weights.json`;社交预览图 `docs/og.png` 由 `docs/og.html` 截图生成(见 AGENTS.md §2)。
+
 ## 🚀 快速开始
 
 ```bash
 uv sync          # 安装依赖(含 dev 依赖)
 uv run train     # 训练(默认 100 轮; --iterations/--log-dir/--checkpoint-dir 等见 --help)
 uv run evaluate  # 贪心评估(--ckpt 缺省取 checkpoints/ 最新编号档; --episodes 局数)
-uv run play      # 浏览器 UI → http://localhost:8000(观战/对战,方向键或 WASD)
+uv run play      # 本地浏览器 UI → http://localhost:8000(观战/对战,方向键或 WASD)
 ```
 
 ## ⚙️ 配置与训练
@@ -38,7 +54,7 @@ uv run play      # 浏览器 UI → http://localhost:8000(观战/对战,方向�
 最终超参(单变量消融后的收敛点):
 
 | 项 | 值 | 项 | 值 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | LR | 2.5e-4,余弦衰减至 ~0 | ppo_epochs | 8 |
 | γ / λ | 0.995 / 0.97 | clip / ent / vf | 0.2 / 0.01 / 0.5 |
 | max_grad_norm | 0.5 | width | 64(87,493 参数) |
@@ -78,8 +94,12 @@ flowchart LR
 ## 📁 目录结构
 
 ```
-src/game2048_rl/   # config / env / models / ppo / train / evaluate / play
-tests/             # pytest 测试(70 项)
+src/game2048_rl/     # config / env / models / ppo / train / evaluate / play
+tests/               # pytest(74 项)
+tests/js/            # docs/ 的 JS parity / smoke 测试(node)
+docs/                # GitHub Pages 在线 PK 页(TF.js 推理、战报分享)
+scripts/             # export_tfjs.py(权重导出)、record_env_trace.py(parity 轨迹)
+fixtures/            # JS parity 用的环境轨迹
 runs/  checkpoints/  # 日志与检查点(已 gitignore)
 ```
 
@@ -88,17 +108,20 @@ runs/  checkpoints/  # 日志与检查点(已 gitignore)
 ## ✅ 测试与验证
 
 ```bash
-uv run pytest tests/ -q                  # 70 passed
+uv run pytest tests/ -q                  # 74 passed
+for t in tests/js/*.mjs; do node "$t" >/dev/null || echo "FAIL $t"; done   # JS parity / smoke
 uv run evaluate --episodes 200           # 缺省档贪心评估
 uv run train --num-envs 64 --rollout-steps 64 --iterations 3 --eval-every 2 --eval-episodes 8   # 训练冒烟
 ```
 
-静态试玩页在 `docs/`(Pages:Settings→Pages→branch main `/docs`);权重经 `uv run python scripts/export_tfjs.py` 重导。
-
 ## 📌 当前状态
 
-环境 ✅ / 模型 ✅ / PPO ✅ / 训练与评估 ✅ / play ✅(浏览器 UI:观战 + 对战);终局贪心 200 局:wr2048 0.97、mean_score 61,520–62,928、mean_max_tile 3773–3855(w64,12k 迭代)。
+环境 ✅ / 模型 ✅ / PPO ✅ / 训练与评估 ✅ / play ✅(本地浏览器 UI:观战 + 对战)/ 在线 PK ✅(GitHub Pages:移动端适配、战报图 + 挑战链接);终局贪心 200 局:wr2048 0.97、mean_score 61,520–62,928、mean_max_tile 3773–3855(w64,12k 迭代)。
 
----
+## 🤖 由 AI 完成
 
-<p align="center"><sub>本项目完全由 Qwen4-35B-A3B 模型完成。</sub></p>
+| 部分 | 完成者 |
+| --- | --- |
+| 模型:设计、训练与十轮迭代优化 | **Qwen4-35B-A3B** |
+| 在线 PK 界面(`docs/` 页面、交互与成绩分享) | **Claude Opus 5.5** |
+| 其余全部(环境、PPO、训练/评估工具链、TF.js 移植与 parity 测试、文档) | 自部署的 **Qwen4-35B-A3B** |

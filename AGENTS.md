@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 为浏览器 UI(stdlib,零新依赖);train/evaluate 与 `env.action_mask()` 已集成落地(051d436)——契约以本文件为准,不随进度改写。
+用 PPO 智能体玩 2048:PyTorch + numpy,tensorboard 记日志,uv 管理依赖;解释器 3.12 由 `.python-version` 固定(`requires-python >= 3.11`)。入口([project.scripts]):`uv run train` / `uv run evaluate` / `uv run play`。src 布局(`src/game2048_rl`),hatchling 构建。`play.py` 为本地浏览器 UI(stdlib,零新依赖);`docs/` 为 GitHub Pages 静态人机 PK 页(TF.js 浏览器内推理);train/evaluate 与 `env.action_mask()` 已集成落地(051d436)——契约以本文件为准,不随进度改写。
 
 ## 2. 模块契约
 
@@ -54,15 +54,20 @@
 - `state` 键:`board`(4×4 值,obs 平面 argmax 解码,复用 `env._VALUES`)/ `score` / `max_tile` / `terminal` / `mode` / `episode` / `steps` / `history`(最近 10 局 `{score, max_tile}`)/ `speed`。
 - `main(argv=None) -> int`:`--host --port --ckpt --device --speed`;`--ckpt` 缺省经 `evaluate.latest_checkpoint` 解析;无档 → stderr 报错返回 2。
 
-### docs/ — 静态 TF.js 试玩页(GitHub Pages,浏览器内推理)
+### docs/ — 静态 TF.js 人机 PK 页(GitHub Pages,浏览器内推理)
 
 - `.nojekyll`:Pages 跳过 Jekyll 过滤,ES module 直出。
+- `index.html` + `css/style.css` — 页面骨架与样式:移动端优先(人类盘滑动、矮屏紧凑布局),≥760px 双盘并排;og/twitter 元信息指向 `og.png`。
+- `js/app.js` — 页面层:`createRace` 接 `board.js` 视图;方向键/WASD + 人类面板滑动;AI ~5 步/s,人类终局后可快进(每帧 12 ms tick 预算);结算弹层;`localStorage` 存个人最佳;`window.__drive` 测试接缝。
+- `js/board.js` — `createBoardView(el).render(board, events, instant=false)`:tile 以 `--r/--c` CSS 变量定位、transform 过渡,每步按权威盘面 settle(幂等);`tileColors(v)` 与战报共用。
+- `js/share.js` — 挑战链接 `?s=<score>&m=<maxTile>`(`parseChallenge` 校验,非法 → null)、分享文案、canvas 战报图 1080×1350、Web Share(含文件)否则下载、剪贴板复制。
+- `og.html` → `og.png` — 1200×630 社交预览:真实模型以固定种子贪心对局,取峰值块且 ≥4 空格的最后盘面后截图;`?seed=N` 可复现(缺省自种子 1 起取首个 4096 局,现图为种子 5)。
 - `js/env.js` — `Game2048`:env.py 不变量的 JS 镜像(14 one-hot 平面、spawn 90/10、同回合不重复合并、动作编码 `0=up…3=left`、float32 obs);`step()` 另返回 `moves`(逐位移块 `{from,to}`,合并两 from 塌一 to)与 `spawn`(新块格),additive,UI 动画用。
 - `js/model.js` — 由 `weights.json` 前向:BN 折入卷积(NCHW→HWC 权重重排)+ dense 权重转置;GELU 用 `tf.erf` 精确式;flatten 先 NCHW→行主序 transpose 再 reshape;mask+softmax 留在调用方。
 - `js/game.js` — DOM-free 对局核心(env+策略编排):createGame 事件 `{source, action, gain, terminal, moves, spawn}`,createRace 双侧编排;页面层只做渲染。
 - `weights.json` — `scripts/export_tfjs.py` 自 `checkpoints/latest.pt` 导出:base64 float32,共 87,109 个 float(w64 的 weights+biases,BN 已折入)。
 - `vendor/tf.fesm.min.js` — tfjs 4.22.0 pinned ESM bundle。
-- parity 套件:`tests/js/parity_env.mjs`(对 `fixtures/trace.json`,`scripts/record_env_trace.py` 生成);`tests/js/parity_model.mjs`(对 `fixtures/expected.json`,`tests/test_export_tfjs.py` 生成);`tests/js/smoke_game.mjs`(`js/game.js` 端到端)。
+- parity 套件:`tests/js/parity_env.mjs`(对 `fixtures/trace.json`,`scripts/record_env_trace.py` 生成);`tests/js/parity_model.mjs`(对 `tests/js/expected.json`,`tests/test_export_tfjs.py` 生成——跑 pytest 会以新随机 fixture 重写它,无意入库就 `git checkout` 还原);`tests/js/smoke_game.mjs` / `smoke_race.mjs`(`js/game.js` 端到端)。
 
 ## 3. 不变量(破坏即 bug)
 
@@ -89,6 +94,7 @@ uv run pytest tests/ -q        # 全量必须绿;与别的 agent 并行时先跑
 uv run pytest tests/test_env.py -q
 uv run train --num-envs 64 --rollout-steps 64 --iterations 3 --eval-every 2 --eval-episodes 8   # 训练冒烟
 uv run evaluate --ckpt checkpoints/latest.pt
+for t in tests/js/*.mjs; do node "$t" >/dev/null || echo "FAIL $t"; done   # docs/ 的 JS parity/smoke
 ```
 
 `runs/`、`checkpoints/` 已 gitignore,永不入库。

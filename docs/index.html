@@ -1,293 +1,98 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2048 PK - 人类 vs AI</title>
-<style>
-:root { --bg: #16130f; --panel: #211c16; --board: #3a332b; --cell: #463c31;
- --text: #d8cdbf; --muted: #8f8272; --accent: #e8734a; --ai: #4f8a8b; --gap: 8px; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: flex; justify-content: center;
- background: var(--bg); color: var(--text);
- font-family: "Helvetica Neue", Arial, "Noto Sans SC", sans-serif; }
-main { width: 880px; max-width: 100vw; padding: 28px 16px 44px; }
-h1 { margin: 0 0 2px; font-size: 34px; font-weight: 800; letter-spacing: 6px; text-align: center; }
-#loading, #error { padding: 40px 0; text-align: center; font-size: 16px; color: var(--muted); }
-#error { color: var(--accent); }
-#startbar { text-align: center; margin: 16px 0 18px; }
-#start { padding: 11px 42px; font-size: 17px; letter-spacing: 3px; border-radius: 999px;
- background: var(--accent); color: #16130f; }
-#start:hover { filter: brightness(1.1); }
-#scorebar { display: flex; height: 36px; border-radius: 999px; overflow: hidden;
- background: var(--panel); border: 1px solid #322a21; }
-.seg { display: flex; align-items: center; justify-content: center; min-width: 3.4em;
- transition: width .35s ease; }
-.seg b { font-size: 16px; color: #16130f; }
-#seg-human { background: var(--accent); }
-#seg-ai { background: var(--ai); }
-#seg-ai b { color: #0e1a1a; }
-#maxline { display: flex; justify-content: space-between; margin: 6px 2px 16px;
- font-size: 13px; color: var(--muted); }
-#boards { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
-.side { flex: 1 1 320px; max-width: 420px; background: var(--panel);
- border: 1px solid #322a21; border-radius: 16px; padding: 16px; }
-.side h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; letter-spacing: 2px;
- color: var(--muted); text-align: center; }
-.board { position: relative; aspect-ratio: 1; background: var(--board); border-radius: 12px;
- padding: var(--gap); box-shadow: inset 0 2px 10px rgba(0, 0, 0, .35); }
-.cells { position: absolute; inset: var(--gap); display: grid;
- grid-template: repeat(4, 1fr) / repeat(4, 1fr); gap: var(--gap); }
-.cell { background: var(--cell); border-radius: 8px; }
-.tiles { position: absolute; inset: var(--gap); }
-.tile { position: absolute; width: calc((100% - 3 * var(--gap)) / 4);
- height: calc((100% - 3 * var(--gap)) / 4); border-radius: 8px;
- display: flex; align-items: center; justify-content: center;
- font-size: 30px; font-weight: 800; transition: transform .13s ease; }
-.tile.long { font-size: 22px; }
-.tile.spawn { animation: pop .16s ease-out; }
-@keyframes pop { from { scale: .3; opacity: 0; } }
-.tile.gone { opacity: 0; transition: transform .13s ease, opacity .18s ease .1s; }
-.endtag { position: absolute; inset: var(--gap); display: none; align-items: center;
- justify-content: center; background: rgba(22, 19, 15, .55); border-radius: 12px;
- font-size: 18px; letter-spacing: 4px; }
-.side.ended .endtag { display: flex; }
-#verdictwrap { text-align: center; margin-top: 18px; min-height: 40px; }
-#verdict { display: inline-block; padding: 8px 24px; border-radius: 999px;
- background: #2c251c; border: 1px solid var(--accent); color: var(--accent);
- font-size: 17px; font-weight: 700; }
-#verdict:empty { visibility: hidden; }
-#last { margin-top: 8px; text-align: center; font-size: 13px; color: var(--muted); }
-#status { margin-top: 4px; text-align: center; font-size: 13px; color: var(--muted); }
-@media (max-width: 700px) { #boards { flex-direction: column; align-items: center; } }
-@media (prefers-reduced-motion: reduce) {
- .tile, .seg { transition: none; }
- .tile.spawn { animation: none; }
-}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b16">
+<title>2048 人机对决 · 你能赢过 AI 吗？</title>
+<meta name="description" content="和一个用 PPO 强化学习训练的 2048 智能体同场 PK：97% 对局合成 2048，平均 6.2 万分。模型在浏览器本地推理。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="2048 人机对决 · 你能赢过 AI 吗？">
+<meta property="og:description" content="和 PPO 强化学习训练的 2048 AI 同场 PK，浏览器本地推理，打完一键生成战报。">
+<meta property="og:image" content="https://shouchenicu.github.io/game2048rl/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff5d73'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='900' font-size='22' text-anchor='middle' fill='white'%3E2048%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/app.js"></script>
 </head>
 <body>
-<main>
-<h1>2048 PK</h1>
-<div id="loading">载入模型…</div>
-<div id="error" hidden></div>
-<div id="play" hidden>
-  <div id="startbar"><button id="start">开始 PK</button></div>
-  <div id="scorebar">
-    <div class="seg" id="seg-human"><b id="hscore">0</b></div>
-    <div class="seg" id="seg-ai"><b id="rscore">0</b></div>
-  </div>
-  <div id="maxline"><span id="lmax">人类最大块 0</span><span id="rmax">AI 最大块 0</span></div>
-  <div id="boards">
-    <section class="side" id="side-left">
-      <h2>人类(方向键 / WASD)</h2>
-      <div class="board" id="left-board">
-        <div class="cells"></div>
-        <div class="tiles"></div>
-        <div class="endtag">已终局</div>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="logo">2048</span>人机对决</div>
+    <nav>
+      <button id="restart" class="pill" hidden>重开</button>
+      <a class="pill" href="https://github.com/ShouChenICU/game2048rl" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="scoreboard" aria-live="polite">
+    <div class="side-score human">
+      <span class="who">你</span>
+      <span class="num" id="hs-wrap"><b id="hs">0</b></span>
+      <span class="sub" id="hsub">最大块 0 · 0 步</span>
+      <span class="chip" id="target" hidden></span>
+    </div>
+    <div class="vs">VS</div>
+    <div class="side-score ai">
+      <span class="who">AI</span>
+      <b id="as">0</b>
+      <span class="sub" id="asub">最大块 0 · 0 步</span>
+    </div>
+    <div class="tug"><i id="tug"></i></div>
+  </section>
+
+  <main class="arena">
+    <section class="panel ai-panel" id="ai-side">
+      <header><span class="dot"></span>AI · PPO 策略网络<span class="meta">本地推理</span></header>
+      <div class="ai-body">
+        <div class="board-wrap"><div class="board" id="ai-board"><div class="over">终局</div></div></div>
+        <div class="ai-info">
+          <p id="ai-status">等待开局</p>
+          <button id="ff" class="ff" hidden>⏩ 快进 AI</button>
+        </div>
       </div>
     </section>
-    <section class="side" id="side-right">
-      <h2>AI(贪心,~5 步/s)</h2>
-      <div class="board" id="right-board">
-        <div class="cells"></div>
-        <div class="tiles"></div>
-        <div class="endtag">已终局</div>
-      </div>
+    <section class="panel human-panel" id="human-side">
+      <header><span class="dot"></span>你<span class="meta">滑动棋盘 · 方向键 / WASD</span></header>
+      <div class="board-wrap"><div class="board" id="human-board"><div class="over">终局</div></div></div>
     </section>
-  </div>
-  <div id="verdictwrap"><div id="verdict"></div></div>
-  <div id="last"></div>
-  <div id="status">点击「开始 PK」开赛</div>
+  </main>
 </div>
-</main>
-<script type="module">
-"use strict";
-import { loadModel, forward } from './js/model.js';
-import { createRace } from './js/game.js';
 
-const $ = (id) => document.getElementById(id);
-const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3,
-               w: 0, d: 1, s: 2, a: 3, W: 0, D: 1, S: 2, A: 3 };
-const COLORS = { 2: '#98866a', 4: '#b3924e', 8: '#8a5a3a', 16: '#a45c33',
-                 32: '#b5502e', 64: '#c04424', 128: '#d4a72c', 256: '#d9ac27',
-                 512: '#dfb222', 1024: '#e5b71d', 2048: '#ebb52b' };
-const GAP = 8;
-const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const pos = (cell) => {
-  const r = Math.floor(cell / 4), c = cell % 4;
-  return `translate(calc(${c} * (100% + ${GAP}px)), calc(${r} * (100% + ${GAP}px)))`;
-};
+<div class="overlay" id="intro">
+  <div class="card intro">
+    <span class="badge">强化学习 · PPO</span>
+    <h1>你能赢过 <em>AI</em> 吗？</h1>
+    <p class="lead">同样的规则，你和一个用 PPO 训练出来的 2048 智能体同时开局，双方都终局后比总分。</p>
+    <p class="challenge" id="challenge" hidden></p>
+    <ul class="stats">
+      <li><b>97%</b><span>对局合成 2048</span></li>
+      <li><b>6.2 万</b><span>平均得分</span></li>
+      <li><b>87k</b><span>参数 · 本地推理</span></li>
+    </ul>
+    <button id="start" class="primary" disabled>模型加载中…</button>
+    <p class="hint">手机滑动棋盘，电脑用方向键 / WASD</p>
+    <p class="hint" id="best" hidden></p>
+  </div>
+</div>
 
-function paint(el, v) {
-  el.textContent = v || '';
-  el.style.background = v ? (COLORS[v] || '#3c3a32') : '';
-  el.style.color = v <= 4 ? '#2b2416' : '#f4efe7';
-  el.classList.toggle('long', v >= 1024);
-  el.style.boxShadow = v >= 4096 ? '0 0 12px 2px rgba(235, 181, 43, 0.5)' : '';
-}
+<div class="overlay" id="result" hidden>
+  <div class="card result">
+    <button id="close" class="close" aria-label="关闭">×</button>
+    <h2 id="verdict"></h2>
+    <p class="compare" id="compare"></p>
+    <img id="poster" alt="对局战报">
+    <p class="hint touch-only">长按图片可保存或转发</p>
+    <div class="actions">
+      <button id="share" class="primary">分享战报</button>
+      <button id="copy" class="secondary">复制挑战链接</button>
+    </div>
+    <button id="again" class="text-btn">再来一局</button>
+  </div>
+</div>
 
-// Tile view: static cells as background, tiles as absolutely-positioned
-// nodes moved by transform transitions. stepView applies one move event's
-// transforms; settle() then reconciles nodes against the post board, so the
-// view is idempotent — interrupted transitions can never stack ghosts.
-function makeView(boardEl) {
-  const cells = boardEl.querySelector(".cells");
-  for (let i = 0; i < 16; i++) {
-    const d = document.createElement("div");
-    d.className = "cell";
-    cells.appendChild(d);
-  }
-  return { layer: boardEl.querySelector(".tiles"), nodes: [], board: null, ptr: 0, gid: 0 };
-}
-
-function makeNode(view, v, cell) {
-  const el = document.createElement('div');
-  el.className = 'tile';
-  el.style.transform = pos(cell);
-  paint(el, v);
-  return { el, cell, value: v, gid: ++view.gid };
-}
-
-function rebuild(view, board) {
-  view.layer.textContent = "";
-  view.nodes = [];
-  board.forEach((v, i) => {
-    if (!v) return;
-    const node = makeNode(view, v, i);
-    view.layer.appendChild(node.el); // tracked nodes MUST own a live element
-    view.nodes.push(node);
-  });
-  view.board = board.slice();
-  view.ptr = 0;
-}
-
-function stepView(view, ev, post) {
-  for (const m of ev.moves) {
-    const node = view.nodes.find((n) => n.cell === m.from);
-    if (!node) continue;
-    node.el.style.transform = pos(m.to);
-    node.cell = m.to;
-  }
-  if (ev.spawn !== null) {
-    const node = makeNode(view, post[ev.spawn], ev.spawn);
-    node.el.classList.add('spawn');
-    view.layer.appendChild(node.el);
-    view.nodes.push(node);
-  }
-}
-
-// Drop a node from tracking immediately — later events can no longer touch
-// it — then fade the element out. The timeout owns only the element, never
-// the bookkeeping, so no node can outlive its step by more than one tick.
-function kill(view, node) {
-  view.nodes.splice(view.nodes.indexOf(node), 1);
-  node.el.classList.add("gone");
-  if (REDUCED) node.el.remove();
-  else setTimeout(() => node.el.remove(), 160);
-}
-
-// Reconcile nodes with the authoritative post board: merged twins (two
-// nodes on one cell) die, anything standing on an empty cell dies,
-// survivors get their true value. Re-running after an interrupted
-// transition is a no-op, so duplicates can never stack.
-function settle(view, post) {
-  const byCell = new Map();
-  for (const node of view.nodes.slice()) {
-    const first = byCell.get(node.cell);
-    if (first === undefined) byCell.set(node.cell, node);
-    else kill(view, node);
-  }
-  for (const node of view.nodes.slice()) if (!post[node.cell]) kill(view, node);
-  for (const node of view.nodes) {
-    node.value = post[node.cell];
-    paint(node.el, node.value);
-  }
-}
-
-function start(model) {
-  // loadModel returns the decoded {manifest, tensors}; createRace wants
-  // { forward(obs) }, so adapt here — exactly the shape game.js documents.
-  const race = createRace({ model: { forward: (obs) => forward(model, obs) } });
-  const views = { left: makeView($("left-board")), right: makeView($("right-board")) };
-  let lastRace = null; // 每侧上一局成绩,跨局保留
-
-  // Test seam: drive ticks/moves synchronously from the console.
-  window.__drive = {
-    views, race,
-    tick: () => { if (race.state.phase === 'running') { race.tick(); render(); } },
-    move: (a) => { if (race.state.phase === 'running') { race.humanAction(a); render(); } },
-    stop: () => clearInterval(timer), // freeze the live tick for stress asserts
-  };
-
-  const render = () => {
-    const { left, right, phase, winner } = race.state;
-    for (const side of ['left', 'right']) {
-      const view = views[side];
-      const mirror = race.state[side];
-      const evs = race[side].lastEvents;
-      const changed = !view.board || view.board.some((v, i) => v !== mirror.board[i]);
-      if (changed) {
-        const fresh = evs.slice(view.ptr);
-        if (fresh.length === 0) rebuild(view, mirror.board);
-        else {
-          for (const ev of fresh) stepView(view, ev, mirror.board);
-          settle(view, mirror.board);
-          view.board = mirror.board.slice();
-        }
-        view.ptr = evs.length;
-      }
-      $('side-' + side).classList.toggle('ended', mirror.terminal);
-    }
-    const total = left.score + right.score;
-    const share = total === 0 ? 0.5 : left.score / total;
-    $('seg-human').style.width = `${share * 100}%`;
-    $('seg-ai').style.width = `${(1 - share) * 100}%`;
-    $('hscore').textContent = left.score;
-    $('rscore').textContent = right.score;
-    $('lmax').textContent = `人类最大块 ${left.maxTile}`;
-    $('rmax').textContent = `AI 最大块 ${right.maxTile}`;
-    if (phase === 'done') {
-      lastRace = {
-        left: { score: left.score, maxTile: left.maxTile },
-        right: { score: right.score, maxTile: right.maxTile },
-      };
-      $('verdict').textContent = winner === null
-        ? `平局 — 双方 ${left.score} 分`
-        : `${winner === 'left' ? '人类胜' : 'AI 胜'} — ${left.score} : ${right.score}`;
-    }
-    $('last').textContent = lastRace
-      ? `上一局 — 人类 ${lastRace.left.score} / ${lastRace.left.maxTile} · AI ${lastRace.right.score} / ${lastRace.right.maxTile}`
-      : '';
-    $('status').textContent = phase === 'running'
-      ? (left.terminal ? '人类已终局 — AI 继续' : right.terminal ? 'AI 已终局 — 等待人类' : '进行中')
-      : phase === 'done' ? '点击「开始 PK」再来一局' : '点击「开始 PK」开赛';
-  };
-
-  const move = (a) => {
-    if (race.state.phase === 'running') { race.humanAction(a); render(); }
-  };
-
-  document.addEventListener('keydown', (e) => {
-    const a = KEYS[e.key];
-    if (a !== undefined) { e.preventDefault(); move(a); }
-  });
-  $('start').onclick = () => { race.start(); render(); };
-  const timer = setInterval(() => {
-    if (race.state.phase === 'running') { race.tick(); render(); }
-  }, 200); // ~5 moves/s
-
-  $('loading').hidden = true;
-  $('play').hidden = false;
-  render();
-}
-
-loadModel('./weights.json').then(start, (err) => {
-  $('loading').hidden = true;
-  const el = $('error');
-  el.hidden = false;
-  el.textContent = '权重加载失败:' + err.message;
-});
-</script>
+<div class="toast" id="toast" role="status"></div>
 </body>
 </html>
