@@ -9,7 +9,13 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 };
-const AI_INTERVAL_MS = 200; // ~5 moves/s
+// Rubber-band pacing: AI delay = base × (aiScore / humanScore)^PACE_EXP, clamped, so it
+// slows while ahead and catches up while behind; SMOOTH damps early swings.
+const AI_BASE_MS = 200; // ~5 moves/s at parity, and after the human ends
+const AI_MIN_MS = 60;
+const AI_MAX_MS = 1000;
+const PACE_SMOOTH = 128;
+const PACE_EXP = 3;
 const FAST_BUDGET_MS = 12; // AI ticks per frame while fast-forwarding, as a time budget
 const SWIPE_PX = 24;
 const BEST_KEY = 'g2048rl.best';
@@ -45,12 +51,21 @@ function boot(model) {
   let result = null; // last finished race, for the share sheet
   let file = null;
 
-  const status = ({ left, right, phase }) =>
-    phase === 'idle' ? '等待开局'
+  const aiDelay = ({ left, right }) => (left.terminal ? AI_BASE_MS : Math.min(AI_MAX_MS, Math.max(AI_MIN_MS,
+    AI_BASE_MS * ((right.score + PACE_SMOOTH) / (left.score + PACE_SMOOTH)) ** PACE_EXP)));
+  const rate = (s) => {
+    const r = 1000 / aiDelay(s);
+    return r < 2 ? +r.toFixed(1) : Math.round(r);
+  };
+
+  const status = (s) => {
+    const { left, right, phase } = s;
+    return phase === 'idle' ? '等待开局'
       : phase === 'done' ? '本局结束'
         : right.terminal ? 'AI 已终局，轮到你追分'
           : left.terminal ? (fast ? 'AI 快进中…' : '你已终局，AI 还在继续')
-            : 'AI 对弈中 · 约 5 步/秒';
+            : `AI 对弈中 · 约 ${rate(s)} 步/秒`;
+  };
 
   function render(instant = false) {
     const s = race.state;
@@ -152,9 +167,10 @@ function boot(model) {
     human(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
   });
 
-  setInterval(() => {
+  (function pace() {
     if (!fast && race.state.phase === 'running') { race.tick(); render(); }
-  }, AI_INTERVAL_MS);
+    setTimeout(pace, aiDelay(race.state));
+  })();
 
   $('start').onclick = start;
   $('again').onclick = start;

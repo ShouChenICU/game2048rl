@@ -35,7 +35,7 @@
 
 - **浏览器内推理**:w64 权重导出为 TF.js(BN 折入卷积),不需要后端;JS 版环境与模型均经 parity 测试与 Python 逐位/逐值对齐。
 - **移动端适配**:手机滑动棋盘、电脑方向键 / WASD;小屏自动紧凑布局,一屏放下。
-- **快进**:你终局后可一键快进 AI 的剩余几千步。
+- **动态节奏**:AI 领先时放慢、落后时加速,比分始终咬得住;你终局后可一键快进 AI 的剩余几千步。
 - **成绩分享**:结算生成战报图(长按保存/系统分享),并可复制带成绩的挑战链接 `?s=分数&m=最大块`,好友打开即见挑战目标。
 
 部署:Settings → Pages → branch `main`、目录 `/docs`。换权重后 `uv run python scripts/export_tfjs.py` 重导 `docs/weights.json`;社交预览图 `docs/og.png` 由 `docs/og.html` 截图生成(见 AGENTS.md §2)。

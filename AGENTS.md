@@ -58,7 +58,7 @@
 
 - `.nojekyll`:Pages 跳过 Jekyll 过滤,ES module 直出。
 - `index.html` + `css/style.css` — 页面骨架与样式:移动端优先(人类盘滑动、矮屏紧凑布局),≥760px 双盘并排;og/twitter 元信息指向 `og.png`。
-- `js/app.js` — 页面层:`createRace` 接 `board.js` 视图;方向键/WASD + 人类面板滑动;AI ~5 步/s,人类终局后可快进(每帧 12 ms tick 预算);结算弹层;`localStorage` 存个人最佳;`window.__drive` 测试接缝。
+- `js/app.js` — 页面层:`createRace` 接 `board.js` 视图;方向键/WASD + 人类面板滑动;AI 橡皮筋节奏(间隔 = 200 ms ×(AI 分/人类分)³,钳制 60–1000 ms,两侧分数 +128 平滑;人类终局后回 200 ms)并可快进(每帧 12 ms tick 预算);结算弹层;`localStorage` 存个人最佳;`window.__drive` 测试接缝。
 - `js/board.js` — `createBoardView(el).render(board, events, instant=false)`:tile 以 `--r/--c` CSS 变量定位、transform 过渡,每步按权威盘面 settle(幂等);`tileColors(v)` 与战报共用。
 - `js/share.js` — 挑战链接 `?s=<score>&m=<maxTile>`(`parseChallenge` 校验,非法 → null)、分享文案、canvas 战报图 1080×1350、Web Share(含文件)否则下载、剪贴板复制。
 - `og.html` → `og.png` — 1200×630 社交预览:真实模型以固定种子贪心对局,取峰值块且 ≥4 空格的最后盘面后截图;`?seed=N` 可复现(缺省自种子 1 起取首个 4096 局,现图为种子 5)。
