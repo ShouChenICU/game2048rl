@@ -93,6 +93,8 @@ uv run evaluate --episodes 200           # 缺省档贪心评估
 uv run train --num-envs 64 --rollout-steps 64 --iterations 3 --eval-every 2 --eval-episodes 8   # 训练冒烟
 ```
 
+静态试玩页在 `docs/`(Pages:Settings→Pages→branch main `/docs`);权重经 `uv run python scripts/export_tfjs.py` 重导。
+
 ## 📌 当前状态
 
 环境 ✅ / 模型 ✅ / PPO ✅ / 训练与评估 ✅ / play ✅(浏览器 UI:观战 + 对战);终局贪心 200 局:wr2048 0.97、mean_score 61,520–62,928、mean_max_tile 3773–3855(w64,12k 迭代)。

@@ -1,0 +1,312 @@
+{
+ "seed": 2048,
+ "steps": [
+  {
+   "type": "reset",
+   "board": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     2
+    ],
+    [
+     2,
+     0,
+     0,
+     0
+    ]
+   ],
+   "spawns": [
+    {
+     "cell": 11,
+     "value": 2
+    },
+    {
+     "cell": 12,
+     "value": 2
+    }
+   ]
+  },
+  {
+   "type": "step",
+   "board_before": [
+    [
+     2,
+     2,
+     2,
+     2
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "action": 3,
+   "board_after": [
+    [
+     4,
+     4,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     4
+    ]
+   ],
+   "spawn_cell": 15,
+   "spawn_value": 4,
+   "gain": 8,
+   "score_after": 8,
+   "terminal": false,
+   "mask": [
+    false,
+    true,
+    true,
+    true
+   ]
+  },
+  {
+   "type": "step",
+   "board_before": [
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ],
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ]
+   ],
+   "action": 3,
+   "board_after": [
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ],
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ]
+   ],
+   "spawn_cell": null,
+   "spawn_value": null,
+   "gain": 0,
+   "score_after": 8,
+   "terminal": true,
+   "mask": [
+    false,
+    false,
+    false,
+    false
+   ]
+  },
+  {
+   "type": "step",
+   "board_before": [
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ],
+    [
+     2,
+     4,
+     8,
+     4
+    ],
+    [
+     4,
+     8,
+     4,
+     8
+    ]
+   ],
+   "action": 3,
+   "board_after": [
+    [
+     2,
+     4,
+     2,
+     4
+    ],
+    [
+     4,
+     2,
+     4,
+     2
+    ],
+    [
+     2,
+     4,
+     8,
+     4
+    ],
+    [
+     4,
+     8,
+     4,
+     8
+    ]
+   ],
+   "spawn_cell": null,
+   "spawn_value": null,
+   "gain": 0,
+   "score_after": 8,
+   "terminal": true,
+   "mask": [
+    false,
+    false,
+    false,
+    false
+   ]
+  },
+  {
+   "type": "step",
+   "board_before": [
+    [
+     16384,
+     2,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "action": 1,
+   "board_after": [
+    [
+     0,
+     2,
+     16384,
+     2
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "spawn_cell": 1,
+   "spawn_value": 2,
+   "gain": 0,
+   "score_after": 8,
+   "terminal": false,
+   "mask": [
+    false,
+    true,
+    true,
+    false
+   ]
+  }
+ ]
+}

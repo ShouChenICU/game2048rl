@@ -54,6 +54,16 @@
 - `state` 键:`board`(4×4 值,obs 平面 argmax 解码,复用 `env._VALUES`)/ `score` / `max_tile` / `terminal` / `mode` / `episode` / `steps` / `history`(最近 10 局 `{score, max_tile}`)/ `speed`。
 - `main(argv=None) -> int`:`--host --port --ckpt --device --speed`;`--ckpt` 缺省经 `evaluate.latest_checkpoint` 解析;无档 → stderr 报错返回 2。
 
+### docs/ — 静态 TF.js 试玩页(GitHub Pages,浏览器内推理)
+
+- `.nojekyll`:Pages 跳过 Jekyll 过滤,ES module 直出。
+- `js/env.js` — `Game2048`:env.py 不变量的 JS 镜像(14 one-hot 平面、spawn 90/10、同回合不重复合并、动作编码 `0=up…3=left`、float32 obs);`step()` 另返回 `moves`(逐位移块 `{from,to}`,合并两 from 塌一 to)与 `spawn`(新块格),additive,UI 动画用。
+- `js/model.js` — 由 `weights.json` 前向:BN 折入卷积(NCHW→HWC 权重重排)+ dense 权重转置;GELU 用 `tf.erf` 精确式;flatten 先 NCHW→行主序 transpose 再 reshape;mask+softmax 留在调用方。
+- `js/game.js` — DOM-free 对局核心(env+策略编排):createGame 事件 `{source, action, gain, terminal, moves, spawn}`,createRace 双侧编排;页面层只做渲染。
+- `weights.json` — `scripts/export_tfjs.py` 自 `checkpoints/latest.pt` 导出:base64 float32,共 87,109 个 float(w64 的 weights+biases,BN 已折入)。
+- `vendor/tf.fesm.min.js` — tfjs 4.22.0 pinned ESM bundle。
+- parity 套件:`tests/js/parity_env.mjs`(对 `fixtures/trace.json`,`scripts/record_env_trace.py` 生成);`tests/js/parity_model.mjs`(对 `fixtures/expected.json`,`tests/test_export_tfjs.py` 生成);`tests/js/smoke_game.mjs`(`js/game.js` 端到端)。
+
 ## 3. 不变量(破坏即 bug)
 
 - **掩码↔比值一致**(commit bb9ae5d):入库 `logprobs` 必须来自与更新期重评相同的 masked forward;mask 随样本存入 buffer(`RolloutBuffer.masks`),`apply_update` 重评时原样重放。症状:更新起点 ratio ≢ 1、epoch 0 的 approx_kl ≠ 0。
@@ -69,7 +79,7 @@
 - 最小充分 API:不加推测性参数、开关、抽象层;不为不可能出现的状态写防御性校验。
 - 先复用既有 helper(`_merge_rows`、`_act`、`select_action` …)再造新的;注释只写非显然的不变量,不写机制复述。
 - 测试断言行为,不断言接线/回声;优化先测量:一次性 bench,报告数字,再动手。
-- 风格:公开 API 带类型标注;配置用 `@dataclass`;魔法数字提为模块级常量;commit 前缀小写:`env:` `models:` `ppo:` `train:` `docs:` `tests:`。
+- 风格:公开 API 带类型标注;配置用 `@dataclass`;魔法数字提为模块级常量;commit 前缀小写:`env:` `models:` `ppo:` `train:` `docs:` `tests:` `web:`。
 
 ## 5. 工作流命令
 
